@@ -17,10 +17,14 @@
     return aliases ? aliases[0] : '';
   }
 
+  function isEligibleDuty(duty, holidays) {
+    return !!(duty && categoryKey(duty.cat) && AUH.domain.oncallSchedule.isHolidayDate(duty.date, holidays));
+  }
+
   function periods(firstName, secondName) {
     return [
-      { label: 'الفترة النهارية', time: '09:00–14:30', name: firstName },
-      { label: 'الفترة المسائية', time: '14:30–22:00', name: secondName }
+      { label: 'الفترة النهارية', time: '9:00 am–3:30 pm', name: firstName },
+      { label: 'الفترة المسائية', time: '3:30 pm–10:00 pm', name: secondName }
     ];
   }
 
@@ -28,5 +32,5 @@
     return splitFirst === 'owner' ? periods(fromName, toName) : periods(toName, fromName);
   }
 
-  AUH.domain.shiftSplits = { categoryKey, periods, requestPeriods };
+  AUH.domain.shiftSplits = { categoryKey, isEligibleDuty, periods, requestPeriods };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -30,17 +30,22 @@
     return submit('submitRequest', { token }, data);
   }
 
-  function editShiftSplit(token, id, data) {
+  async function editShiftSplit(token, id, data) {
+    await requireHolidaySplitSupport(data.shiftDate);
     return client.postAndPoll('editShiftSplit', Object.assign({ token, id }, data), QUICK);
+  }
+
+  async function requireHolidaySplitSupport(date) {
+    const availability = await readShiftSplits(date).catch(() => null);
+    if (!availability || availability.appliesOnSubmit !== true || availability.holidayOnly !== true) {
+      throw new Error('تسجيل الشفت الفوري غير متاح الآن. حاول لاحقاً.');
+    }
   }
 
   async function submit(action, auth, data) {
     if (data.kind === 'شفت') {
       // An older deployment may record the request as a full cover or queue it for approval.
-      const availability = await readShiftSplits(data.shiftDate).catch(() => null);
-      if (!availability || availability.appliesOnSubmit !== true) {
-        throw new Error('تسجيل الشفت الفوري غير متاح الآن. حاول لاحقاً.');
-      }
+      await requireHolidaySplitSupport(data.shiftDate);
     }
     return client.postAndPoll(action, Object.assign(auth, data), QUICK);
   }

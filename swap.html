@@ -734,7 +734,7 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
     <!-- 1 ----------------------------------------------------------------->
     <section class="card step" id="s1">
       <div class="step-head"><div class="step-n"><span>1</span></div><h2>نوع الطلب</h2></div>
-      <p class="step-hint">ابدأ هنا: «شيل مناوبة» يعني أن زميلك يأخذ مناوبتك كاملةً دون أن تأخذ أنت شيئاً بالمقابل. «تبديل» يعني تبادل مناوبتين. «شفت» يعني تقاسم مناوبة إسعاف نهارية مع زميل، وتبقى المناوبة في سجلّ صاحبها.</p>
+      <p class="step-hint">ابدأ هنا: «شيل مناوبة» يعني أن زميلك يأخذ مناوبتك كاملةً دون أن تأخذ أنت شيئاً بالمقابل. «تبديل» يعني تبادل مناوبتين. «شفت» يعني تقاسم مناوبة إسعاف نهارية في يوم عطلة مع زميل، وتبقى المناوبة في سجلّ صاحبها.</p>
       <div class="resp-note" id="coverOwnerNote" style="margin:0 0 14px;margin-inline-start:41px"><i class="fas fa-circle-info"></i>
         <span>طلب «شيل مناوبة» يقدّمه <b>حصراً صاحب المناوبة الأصلية</b> — من يريد التخلّي عن مناوبته، لا من سيأخذها. لا يمكن لزميلك تقديم الطلب نيابةً عنك.</span>
       </div>
@@ -747,8 +747,8 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
       </div>
       <div id="splitHelp" class="split-help" hidden>
         <h3>كيف يعمل الشفت؟</h3>
-        <p>إذا كانت عندك مناوبة إسعاف نهارية (داخلي، باب أو بارد)، فيك تتقاسمها مع زميل. لازم أنت تقدّم الطلب من حسابك لأن المناوبة باسمك.</p>
-        <p>اتّفق مع زميلك أولاً، وبعدها حدّد مين يأخذ الفترة الأولى من <bdi>09:00–14:30</bdi>. الطبيب الثاني يأخذ الفترة المسائية من <bdi>14:30–22:00</bdi>. تقدر تختار أي زميل من اللائحة، حتى لو عنده مناوبة قبلها أو بعدها.</p>
+        <p>الشفت فقط لمناوبات الإسعاف النهارية (داخلي، باب أو بارد) أيام العطل. الرزنامة بتعرض مناوباتك المؤهّلة، ومنها مناوبات الجمعة والسبت والعطل الرسمية. لازم أنت تقدّم الطلب من حسابك لأن المناوبة باسمك.</p>
+        <p>اتّفق مع زميلك أولاً، وبعدها حدّد مين يأخذ الفترة الأولى من <bdi dir="ltr">9:00 am–3:30 pm</bdi>. الطبيب الثاني يأخذ الفترة المسائية من <bdi dir="ltr">3:30 pm–10:00 pm</bdi>. تقدر تختار أي زميل من اللائحة، حتى لو عنده مناوبة قبلها أو بعدها.</p>
         <p>الشفت يتسجّل فوراً بعد الإرسال، من غير ما تنتظر موافقة الأدمن. يظهر توزيع الفترتين بجانب اسمك في جدول المناوبات. المناوبة تظلّ كاملةً في عدّادتك، وما بتنحسب مناوبة لزميلك.</p>
         <div class="resp-note" id="splitResponsibility">
           <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
@@ -824,7 +824,7 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
       <div class="step-head"><div class="step-n"><span>5</span></div><h2 id="s5t">رزنامته قبل التبديل وبعده</h2></div>
       <p class="step-hint" id="s5h">على اليمين جدوله كما هو الآن، وعلى اليسار كما يصبح بعد تنفيذ الطلب.</p>
       <div id="splitAssignment" hidden>
-        <label class="fl" for="splitFirst">من يأخذ الفترة النهارية <bdi>09:00–14:30</bdi>؟</label>
+        <label class="fl" for="splitFirst">من يأخذ الفترة النهارية <bdi dir="ltr">9:00 am–3:30 pm</bdi>؟</label>
         <select id="splitFirst" aria-describedby="splitSecond"></select>
         <p id="splitSecond" class="step-hint"></p>
       </div>

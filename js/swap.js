@@ -60,7 +60,7 @@
     duties: new Map(),   // key -> [{date, cat, group, night, holiday, hard, hours}]
     months: [],          // ['2026-07', ...] present in the on-call sheet
     kind: 'شيل',
-    splitDate: '', splitFirst: '', editSplitId: '',
+    splitDate: '', splitFirst: '', editSplitId: '', splitHolidays: new Set(),
     from: null, to: null,
     shift: null,         // the duty being given away  {date, cat, ...}
     back: null,          // the duty coming back (تبديل متبادل only)
@@ -230,6 +230,7 @@
     S.roster = idx.roster;
     S.duties = idx.duties;
     S.months = idx.months;
+    S.splitHolidays = new Set([...(ds.rules.annualHolidays || []), ...ds.holidays.dates]);
     // open on the month that actually matters: the first one with a future duty
     const upcoming = S.months.findIndex(m => m >= today.slice(0, 7));
     S.m1 = S.m2 = upcoming < 0 ? Math.max(0, S.months.length - 1) : upcoming;
@@ -254,7 +255,8 @@
   const keyOf = swapRules.keyOf;
   const dutiesOf = doc => swapRules.dutiesOf(S.duties, doc);
   const isSplit = () => S.kind === 'شفت';
-  const splitDuties = () => dutiesOf(S.from).filter(d => d.date === S.splitDate && shiftSplits.categoryKey(d.cat));
+  const splitEligible = duty => shiftSplits.isEligibleDuty(duty, S.splitHolidays);
+  const splitDuties = () => dutiesOf(S.from).filter(d => d.date === S.splitDate && splitEligible(d));
   const splitPeriods = () => shiftSplits.requestPeriods({
     fromName: S.from.name, toName: S.to.name, splitFirst: S.splitFirst
   });
@@ -534,9 +536,9 @@
     titleEl.textContent = `${AR_MONTHS[m - 1]} ${y}`;
 
     const splitPicker = opts.mode === 'pick' && isSplit();
-    const duties = dutiesOf(opts.doctor).filter(d => d.date.startsWith(month) && (!splitPicker || shiftSplits.categoryKey(d.cat)));
+    const duties = dutiesOf(opts.doctor).filter(d => d.date.startsWith(month) && (!splitPicker || splitEligible(d)));
     if (!duties.length && opts.mode === 'pick') {
-      host.innerHTML = `<div class="empty-cal"><i class="fas fa-calendar-xmark"></i><br>لا توجد ${splitPicker ? 'مناوبات إسعاف نهارية' : 'مناوبات'} لهذا الطبيب في ${AR_MONTHS[m - 1]}.<br>جرّب شهراً آخر بالأسهم أعلاه.</div>`;
+      host.innerHTML = `<div class="empty-cal"><i class="fas fa-calendar-xmark"></i><br>لا توجد ${splitPicker ? 'مناوبات إسعاف نهارية في أيام العطل' : 'مناوبات'} لهذا الطبيب في ${AR_MONTHS[m - 1]}.<br>جرّب شهراً آخر بالأسهم أعلاه.</div>`;
       return;
     }
 
@@ -552,7 +554,7 @@
     for (let d = 1; d <= days; d++) {
       const iso = isoOf(y, m, d);
       const mine = byDate[iso] || [];
-      const holiday = schedule.isHolidayDate(iso, new Set());
+      const holiday = schedule.isHolidayDate(iso, splitPicker ? S.splitHolidays : null);
       const cls = ['day'];
       let why = '', click = '';
 
@@ -680,7 +682,7 @@
     dutySelect.replaceChildren(...options.map(duty => new Option(duty.cat, duty.cat)));
     dutySelect.value = S.shift ? S.shift.cat : '';
     $('firstDutyHint').textContent = splitting
-      ? 'اختر مناوبة إسعاف داخلي أو باب أو بارد نهارية من جدولك.'
+      ? 'اختر مناوبة إسعاف نهارية في يوم عطلة. الرزنامة تعرض المناوبات المؤهّلة فقط.'
       : 'اختر اليوم من جدول مناوباتك، ثم انتقل إلى الخطوة التالية.';
     $('partnerTitle').textContent = splitting ? 'الطبيب المشارك في الشفت' : 'الطبيب الذي سيأخذ المناوبة';
     $('partnerHint').textContent = splitting
@@ -697,9 +699,9 @@
     }
     select.disabled = !S.to;
     select.value = S.splitFirst;
-    $('splitSecond').textContent = S.to && S.splitFirst
-      ? 'الفترة المسائية 14:30–22:00: ' + splitPeriods()[1].name
-      : 'الفترة المسائية 14:30–22:00 يأخذها الطبيب الآخر.';
+    const evening = S.to && S.splitFirst ? splitPeriods()[1] : shiftSplits.periods()[1];
+    $('splitSecond').innerHTML = `${evening.label} <bdi dir="ltr">${evening.time}</bdi>` +
+      (evening.name ? ` · ${escapeHtml(evening.name)}` : ' يأخذها الطبيب الآخر.');
   }
 
   function refresh() {
@@ -1069,7 +1071,7 @@
   function validateSend() {
     let ok = !!(S.from && S.to && S.shift) && keyOf(S.from) !== keyOf(S.to);
     if (ok && isSplit()) {
-      ok = Boolean(shiftSplits.categoryKey(S.shift.cat) && S.to.abbr && S.splitFirst);
+      ok = Boolean(splitEligible(S.shift) && S.to.abbr && S.splitFirst);
     } else if (ok) {
       const mutual = S.kind === 'تبديل';
       const give = mutual && S.back ? S.back : null;
