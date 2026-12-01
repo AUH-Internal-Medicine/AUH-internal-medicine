@@ -15,6 +15,36 @@
   const { getDayName } = AUH.dates;
   const { showToast, showDownloadProgress, updateDownloadProgress, hideDownloadProgress } = AUH.ui;
 
+  const exportLibraries = new Map();
+  const exportLibraryUrls = {
+    html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+    XLSX: 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+  };
+
+  function loadExportLibrary(name) {
+    if (global[name]) return Promise.resolve(global[name]);
+    if (exportLibraries.has(name)) return exportLibraries.get(name);
+
+    const request = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      const settle = () => {
+        clearTimeout(timer);
+        script.onload = null;
+        script.onerror = null;
+        script.remove();
+        if (global[name]) resolve(global[name]);
+        else reject(new Error('Export library unavailable: ' + name));
+      };
+      const timer = setTimeout(settle, 15000);
+      script.src = exportLibraryUrls[name];
+      script.onload = settle;
+      script.onerror = settle;
+      document.head.appendChild(script);
+    }).finally(() => exportLibraries.delete(name));
+    exportLibraries.set(name, request);
+    return request;
+  }
+
   /**
    * Waits for the browser to lay the stage out — but never forever.
    * requestAnimationFrame stops firing while a tab is in the background, and an
@@ -48,8 +78,10 @@
     const dpr = Math.max(1, window.devicePixelRatio || 1);
     const scale = Math.min(3.2, Math.max(2.4, dpr * 1.3));
 
+    updateDownloadProgress(12, 'جاري تجهيز مكتبة الصور...');
+    const rasterize = await loadExportLibrary('html2canvas');
     updateDownloadProgress(18, 'جاري الرسم...');
-    const canvas = await html2canvas(node, {
+    const canvas = await rasterize(node, {
       backgroundColor: background,
       scale,
       useCORS: true,
@@ -303,16 +335,25 @@
    * Sheet 1 answers "how many", sheets 2 and 3 answer "which ones exactly" —
    * every number on the site is traceable to its dates inside the file.
    */
-  downloadDoctorStatsExcel() {
-    if (typeof XLSX === 'undefined') {
-      showToast('تعذر تحميل مكتبة إكسل، حدّث الصفحة وحاول مرة أخرى.');
-      return;
-    }
+  async downloadDoctorStatsExcel() {
+    if (this._xlsxExporting) return;
     if (!this.doctorStats.length) {
       showToast('لا توجد بيانات احصائيات لتصديرها.');
       return;
     }
 
+    this._xlsxExporting = true;
+    try {
+      const xlsx = await loadExportLibrary('XLSX');
+      this.writeDoctorStatsWorkbook(xlsx);
+    } catch (error) {
+      showToast('تعذّر تصدير ملف إكسل. تحقّق من الاتصال وحاول مرة أخرى.', true);
+    } finally {
+      this._xlsxExporting = false;
+    }
+  },
+
+  writeDoctorStatsWorkbook(XLSX) {
     const round1 = v => Math.round((safeNum(v) || 0) * 10) / 10;
     const schedule = AUH.domain.oncallSchedule;
     const GROUPS = schedule.GROUPS;

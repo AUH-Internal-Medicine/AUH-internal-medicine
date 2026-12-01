@@ -373,7 +373,7 @@
       if (cached) {
         this.rawTables = cached;
         this.applyDataset(repository.parseAll(cached));
-        await this.finishFirstPaint();
+        this.finishFirstPaint();
         this.loadFresh(true);
         return;
       }
@@ -382,13 +382,12 @@
       await this.loadFresh(false);
       // The loading screen is always dismissed, even on a failed first load —
       // an empty page with a clear error beats an endless spinner.
-      await this.finishFirstPaint();
+      this.finishFirstPaint();
     }
 
-    /** Hides the loading screen once the header image is ready (or timed out). */
-    async finishFirstPaint() {
+    /** Show the data as soon as it is ready while the header image loads independently. */
+    finishFirstPaint() {
       if (this._dataReady) return;
-      await this.waitForHeaderImage();
       this._dataReady = true;
       this.showLoading(true);
     }
@@ -844,27 +843,6 @@
     }
 
     /* ================================================== loading screen shell */
-
-    waitForHeaderImage(timeoutMs = 2200) {
-      const img = document.querySelector('.header-bg-photo');
-      if (!img) return Promise.resolve();
-      if (img.complete && img.naturalWidth > 0) return Promise.resolve();
-
-      return new Promise(resolve => {
-        let done = false;
-        const finish = () => {
-          if (done) return;
-          done = true;
-          clearTimeout(timer);
-          img.removeEventListener('load', finish);
-          img.removeEventListener('error', finish);
-          resolve();
-        };
-        const timer = setTimeout(finish, timeoutMs);
-        img.addEventListener('load', finish, { once: true });
-        img.addEventListener('error', finish, { once: true });
-      });
-    }
 
     showLoading(hide) {
       const screen = document.getElementById('loadingScreen');

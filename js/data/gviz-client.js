@@ -174,37 +174,41 @@
   /* ------------------------------------------------------------- transports */
 
   function withTimeout(promise, ms, onTimeout) {
-    return new Promise(resolve => {
-      let settled = false;
-      const timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        if (onTimeout) onTimeout();
+    let timer;
+    const deadline = new Promise(resolve => {
+      timer = setTimeout(() => {
         resolve(null);
+        if (onTimeout) onTimeout();
       }, ms);
-      promise.then(value => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(value);
-      });
+    });
+    return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+  }
+
+  function readViaFetch(url, read, label) {
+    const controller = typeof global.AbortController === 'function' ? new global.AbortController() : null;
+    const options = { cache: 'no-store' };
+    if (controller) options.signal = controller.signal;
+    return withTimeout(global.fetch(url, options).then(read), AUH.config.requestTimeoutMs, () => {
+      if (controller) controller.abort();
+      log.warn('fetch', `${label}: انتهت مهلة الجلب المباشر`);
     });
   }
 
   /** Fetches a tab as CSV. Returns null on any failure. */
   async function fetchCSV(spreadsheetId, gid, label) {
     try {
-      const res = await fetch(endpoint(spreadsheetId, gid, 'csv'), { cache: 'no-store' });
-      if (!res.ok) {
-        log.warn('fetch', `${label || gid}: HTTP ${res.status}`);
-        return null;
-      }
-      const text = new TextDecoder('utf-8').decode(await res.arrayBuffer());
-      if (text.includes('<!DOCTYPE') || text.includes('<html')) {
-        log.warn('fetch', `${label || gid}: تم إرجاع صفحة HTML بدل البيانات — تأكد أن الشيت مشارَك للقراءة العامة`);
-        return null;
-      }
-      return parseCSV(text);
+      return await readViaFetch(endpoint(spreadsheetId, gid, 'csv'), async res => {
+        if (!res.ok) {
+          log.warn('fetch', `${label || gid}: HTTP ${res.status}`);
+          return null;
+        }
+        const text = new TextDecoder('utf-8').decode(await res.arrayBuffer());
+        if (text.includes('<!DOCTYPE') || text.includes('<html')) {
+          log.warn('fetch', `${label || gid}: تم إرجاع صفحة HTML بدل البيانات — تأكد أن الشيت مشارَك للقراءة العامة`);
+          return null;
+        }
+        return parseCSV(text);
+      }, label || gid);
     } catch (e) {
       log.debug('fetch', `${label || gid}: ${e && e.message}`);
       return null;
@@ -214,16 +218,17 @@
   /** Fetches a tab as gviz JSON. Returns null on any failure. */
   async function fetchJSON(spreadsheetId, gid, label) {
     try {
-      const res = await fetch(endpoint(spreadsheetId, gid, 'json'), { cache: 'no-store' });
-      if (!res.ok) {
-        log.warn('fetch', `${label || gid}: HTTP ${res.status}`);
-        return null;
-      }
-      const raw = await res.text();
-      const start = raw.indexOf('{');
-      const end = raw.lastIndexOf('}') + 1;
-      if (start === -1 || end === 0) return null;
-      return flattenGvizTable(JSON.parse(raw.substring(start, end)));
+      return await readViaFetch(endpoint(spreadsheetId, gid, 'json'), async res => {
+        if (!res.ok) {
+          log.warn('fetch', `${label || gid}: HTTP ${res.status}`);
+          return null;
+        }
+        const raw = await res.text();
+        const start = raw.indexOf('{');
+        const end = raw.lastIndexOf('}') + 1;
+        if (start === -1 || end === 0) return null;
+        return flattenGvizTable(JSON.parse(raw.substring(start, end)));
+      }, label || gid);
     } catch (e) {
       log.debug('fetch', `${label || gid}: ${e && e.message}`);
       return null;
@@ -325,12 +330,15 @@
   async function fetchQuery(spreadsheetId, gid, query, label) {
     const url = endpoint(spreadsheetId, gid, 'csv', { query });
     try {
-      const res = await fetch(url, { cache: 'no-store' });
-      if (res.ok) {
-        const text = new TextDecoder('utf-8').decode(await res.arrayBuffer());
-        if (!text.includes('<!DOCTYPE') && !text.includes('<html')) return parseCSV(text);
-      }
-      log.warn('query', `${label || gid}: HTTP ${res.status}`);
+      const table = await readViaFetch(url, async res => {
+        if (res.ok) {
+          const text = new TextDecoder('utf-8').decode(await res.arrayBuffer());
+          if (!text.includes('<!DOCTYPE') && !text.includes('<html')) return parseCSV(text);
+        }
+        log.warn('query', `${label || gid}: HTTP ${res.status}`);
+        return null;
+      }, label || gid);
+      if (table) return table;
     } catch (e) {
       log.debug('query', `${label || gid}: ${e && e.message} — نجرّب JSONP`);
     }
