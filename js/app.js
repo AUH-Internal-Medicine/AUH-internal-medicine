@@ -142,11 +142,14 @@
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) return;
         this.loadFresh(true);
+        this.refreshVisibleOncallSplits(true);
         this.checkForAppUpdate();
       });
 
       setInterval(() => {
-        if (!document.hidden) this.loadFresh(true);
+        if (document.hidden) return;
+        this.loadFresh(true);
+        this.refreshVisibleOncallSplits();
       }, AUH.config.refreshIntervalMs);
 
       setInterval(() => {

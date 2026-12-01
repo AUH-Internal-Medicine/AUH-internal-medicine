@@ -165,7 +165,13 @@
     function postAndPoll(action, payload, pollOpts) {
       const nonce = newId();
       const body = Object.assign({ action: action, nonce: nonce }, payload || {});
-      return post(body).then(() => poll(nonce, pollOpts));
+      return post(body).then(result => {
+        if (result && result.state && result.state !== 'pending') return result;
+        return poll(nonce, pollOpts);
+      }, () => {
+        // Apps Script may receive the POST even when the browser blocks its redirected reply.
+        return poll(nonce, pollOpts);
+      });
     }
 
     return { newId, jsonp, post, poll, postAndPoll };

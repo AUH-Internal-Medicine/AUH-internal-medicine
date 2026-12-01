@@ -507,6 +507,15 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
 #authWhoBadge button{border:0;background:rgba(255,255,255,.18);color:#fff;width:24px;height:24px;border-radius:50%;
   cursor:pointer;font-size:10.5px}
 #authWhoBadge button:hover{background:var(--signal)}
+#urgentField:not([hidden]){display:flex}
+#coverOwnerNote[hidden],#regularResponsibility[hidden],#requestFoot[hidden],#splitKind[hidden],#splitHelp[hidden],#splitAssignment[hidden],#splitDutyWrap[hidden],#swapCalendarDetails[hidden]{display:none}
+#splitDutyWrap,#splitAssignment{margin-block:12px;padding:12px;border:1px solid var(--rule);border-radius:10px}
+#splitDuty,#splitFirst{width:100%;font:inherit;padding:8px 12px;background:var(--surface);color:var(--ink);border:1px solid var(--rule);border-radius:8px}
+.split-summary{display:grid;gap:6px;padding:12px 0}
+.split-help{margin:14px 0 0;padding:12px 14px;border:1px solid var(--rule);border-radius:10px}
+.split-help h3{margin:0 0 6px;font-size:1rem}
+.split-help p{margin:6px 0}
+.split-help .resp-note{margin:10px 0 0}
 </style>
 </head>
 <body>
@@ -717,14 +726,25 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
     <!-- 1 ----------------------------------------------------------------->
     <section class="card step" id="s1">
       <div class="step-head"><div class="step-n"><span>1</span></div><h2>نوع الطلب</h2></div>
-      <p class="step-hint">ابدأ هنا: «شيل مناوبة» يعني أن زميلك يأخذ مناوبتك كاملةً دون أن تأخذ أنت شيئاً بالمقابل. «تبديل» يعني أن كلّ واحدٍ منكما يأخذ مناوبة الآخر — ستختار مناوبتك أولاً، ثم مناوبته التي تأخذها أنت.</p>
-      <div class="resp-note" style="margin:0 0 14px;margin-inline-start:41px"><i class="fas fa-circle-info"></i>
+      <p class="step-hint">ابدأ هنا: «شيل مناوبة» يعني أن زميلك يأخذ مناوبتك كاملةً دون أن تأخذ أنت شيئاً بالمقابل. «تبديل» يعني تبادل مناوبتين. «شفت» يعني تقاسم مناوبة إسعاف نهارية مع زميل، وتبقى المناوبة في سجلّ صاحبها.</p>
+      <div class="resp-note" id="coverOwnerNote" style="margin:0 0 14px;margin-inline-start:41px"><i class="fas fa-circle-info"></i>
         <span>طلب «شيل مناوبة» يقدّمه <b>حصراً صاحب المناوبة الأصلية</b> — من يريد التخلّي عن مناوبته، لا من سيأخذها. لا يمكن لزميلك تقديم الطلب نيابةً عنك.</span>
       </div>
       <div style="padding-inline-start:41px">
         <div class="seg" id="kind">
           <button type="button" data-kind="شيل" class="on"><i class="fas fa-hand-holding-medical"></i> شيل مناوبة</button>
           <button type="button" data-kind="تبديل"><i class="fas fa-right-left"></i> تبديل</button>
+          <button type="button" id="splitKind" data-kind="شفت"><i class="fas fa-clock"></i> شفت</button>
+        </div>
+      </div>
+      <div id="splitHelp" class="split-help" hidden>
+        <h3>كيف يعمل الشفت؟</h3>
+        <p>إذا كانت عندك مناوبة إسعاف نهارية (داخلي، باب أو بارد)، فيك تتقاسمها مع زميل. لازم أنت تقدّم الطلب من حسابك لأن المناوبة باسمك.</p>
+        <p>اتّفق مع زميلك أولاً، وبعدها حدّد مين يأخذ الفترة الأولى من <bdi>09:00–14:30</bdi>. الطبيب الثاني يأخذ الفترة المسائية من <bdi>14:30–22:00</bdi>. تقدر تختار أي زميل من اللائحة، حتى لو عنده مناوبة قبلها أو بعدها.</p>
+        <p>الشفت يتسجّل فوراً بعد الإرسال، من غير ما تنتظر موافقة الأدمن. يظهر توزيع الفترتين بجانب اسمك في جدول المناوبات. المناوبة تظلّ كاملةً في عدّادتك، وما بتنحسب مناوبة لزميلك.</p>
+        <div class="resp-note" id="splitResponsibility">
+          <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+          <span><b>المناوبة كلها مسؤوليتك.</b> أي تقصير أو مشكلة خلال أي فترة من المناوبة تتحمّل مسؤوليتها أنت، حتى لو حصلت خلال الفترة التي غطّاها زميلك.</span>
         </div>
       </div>
     </section>
@@ -753,12 +773,16 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
     <!-- 3 ----------------------------------------------------------------->
     <section class="card step locked" id="s3">
       <div class="step-head"><div class="step-n"><span>3</span></div><h2>اختر المناوبة المطلوب تبديلها</h2></div>
-      <p class="step-hint">هذه مناوباتك كما هي في الجدول الرسمي حالياً — لم يتغيّر فيها شيءٌ بعد. اضغط على اليوم الذي تريد التخلّي عنه، ثم انتقل للخطوة التالية.</p>
+      <p class="step-hint" id="firstDutyHint">هذه مناوباتك كما هي في الجدول الرسمي حالياً — لم يتغيّر فيها شيءٌ بعد. اضغط على اليوم الذي تريد التخلّي عنه، ثم انتقل للخطوة التالية.</p>
       <div class="cal-top">
         <div class="cal-title" id="cal1t">—</div>
         <div class="cal-nav"><button type="button" id="p1" title="الشهر السابق"><i class="fas fa-chevron-right"></i></button><button type="button" id="n1" title="الشهر التالي"><i class="fas fa-chevron-left"></i></button></div>
       </div>
       <div id="cal1"></div>
+      <div id="splitDutyWrap" hidden>
+        <label class="fl" for="splitDuty">اختر مناوبة الإسعاف لهذا اليوم</label>
+        <select id="splitDuty"></select>
+      </div>
       <div class="legend"><span><i style="background:var(--primary-soft);border-color:var(--primary)"></i>مناوبة لك</span>
         <span><i style="background:var(--signal-soft);border-color:#f0cfcb"></i>يوم عطلة</span>
         <span><i style="background:var(--primary)"></i>المناوبة المختارة</span></div>
@@ -766,8 +790,8 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
 
     <!-- 4 ----------------------------------------------------------------->
     <section class="card step locked" id="s4">
-      <div class="step-head"><div class="step-n"><span>4</span></div><h2>الطبيب الذي سيأخذ المناوبة</h2></div>
-      <p class="step-hint">هنا تختار الطبيب الذي اتّفقتَ معه مسبقاً. اكتب اسمه — تظهر لك القائمة المقترحة تلقائياً (الذين لا تتعارض هذه المناوبة مع جدولهم). <b>تأكّد أنك تحدّثت معه فعلاً ووافق</b>، فستُقرّ بذلك في آخر خطوة.</p>
+      <div class="step-head"><div class="step-n"><span>4</span></div><h2 id="partnerTitle">الطبيب الذي سيأخذ المناوبة</h2></div>
+      <p class="step-hint" id="partnerHint">هنا تختار الطبيب الذي اتّفقتَ معه مسبقاً. اكتب اسمه — تظهر لك القائمة المقترحة تلقائياً (الذين لا تتعارض هذه المناوبة مع جدولهم). <b>تأكّد أنك تحدّثت معه فعلاً ووافق</b>، فستُقرّ بذلك في آخر خطوة.</p>
       <div class="grid2">
         <div>
           <label class="fl" for="q2">الاسم الثلاثي</label>
@@ -791,6 +815,12 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
     <section class="card step locked" id="s5">
       <div class="step-head"><div class="step-n"><span>5</span></div><h2 id="s5t">رزنامته قبل التبديل وبعده</h2></div>
       <p class="step-hint" id="s5h">على اليمين جدوله كما هو الآن، وعلى اليسار كما يصبح بعد تنفيذ الطلب.</p>
+      <div id="splitAssignment" hidden>
+        <label class="fl" for="splitFirst">من يأخذ الفترة النهارية <bdi>09:00–14:30</bdi>؟</label>
+        <select id="splitFirst" aria-describedby="splitSecond"></select>
+        <p id="splitSecond" class="step-hint"></p>
+      </div>
+      <div id="swapCalendarDetails">
       <div class="cal-top">
         <div class="cal-title" id="cal2t">—</div>
         <div class="cal-nav">
@@ -806,6 +836,7 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
         <span><i class="lg-rem"></i>انتقلت إليك</span>
         <span><i class="lg-block"></i>لا تصلح — تعارض مع جدولك</span>
         <span><i class="lg-hol"></i>يوم عطلة</span>
+      </div>
       </div>
     </section>
 
@@ -827,34 +858,35 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
       </div>
       <div style="margin-top:12px"><label class="fl" for="notes">ملاحظات (اختياري)</label>
         <textarea id="notes" placeholder="أي تفصيل يساعد على مراجعة الطلب..."></textarea></div>
-      <div class="resp-note">
+      <div class="resp-note" id="regularResponsibility">
         <i class="fas fa-circle-info"></i>
         تبقى مسؤوليةُ المناوبة على صاحبها الأصلي حتى اعتماد الأدمن وتنفيذ التبديل فعلياً على الموقع — لا قبل ذلك.
       </div>
       <div style="margin-top:8px;font-size:12.5px;color:var(--ink-2)">
         <label class="agree-check" style="display:flex;gap:9px;align-items:flex-start;cursor:pointer">
           <input type="checkbox" id="agree" style="width:auto;height:auto;margin-top:5px">
-          <span>أقرّ بصحّة البيانات أعلاه، وبأنني <b>تحدّثت فعلاً مع الطبيب الآخر وأخذت موافقته</b> على هذا التبديل قبل الإرسال، وأتحمّل مسؤولية هذا الطلب.</span>
+          <span id="regularAgreeText">أقرّ بصحّة البيانات أعلاه، وبأنني <b>تحدّثت فعلاً مع الطبيب الآخر وأخذت موافقته</b> على هذا التبديل قبل الإرسال، وأتحمّل مسؤولية هذا الطلب.</span>
+          <span id="splitAgreeText" hidden>زميلي وافق على التقسيم، وأنا مسؤول عن المناوبة كاملةً، بما فيها الفترة التي سيغطّيها.</span>
         </label>
-        <label style="display:flex;gap:9px;align-items:flex-start;cursor:pointer;margin-top:8px">
+        <label id="urgentField" style="gap:9px;align-items:flex-start;cursor:pointer;margin-top:8px">
           <input type="checkbox" id="urgent" style="width:auto;height:auto;margin-top:5px">
           <span><i class="fas fa-triangle-exclamation" style="color:var(--signal)"></i> طلبٌ عاجل (يظهر أولاً عند الأدمن)</span>
         </label>
       </div>
       <div id="adminPasscodeField" hidden style="margin-top:12px">
         <label class="fl" for="adminPasscode">كلمة سرّ الأدمن (لتأكيد الإرسال اليدويّ)</label>
-        <input type="password" id="adminPasscode" autocomplete="off" placeholder="••••••">
+        <input type="password" id="adminPasscode" inputmode="text" autocomplete="new-password" placeholder="••••••">
       </div>
       <div style="margin-top:18px"><button type="button" class="btn wide" id="send" disabled>
         <i class="fas fa-paper-plane"></i> إرسال الطلب<span class="btn-spinner"></span></button></div>
-      <p class="foot">يصل الطلب مباشرةً إلى الأدمن للاعتماد — لا تأكيد مطلوبٌ من الطبيب الآخر على الموقع، لأنك أقررت أعلاه بأخذ موافقته.</p>
+      <p class="foot" id="requestFoot">يصل الطلب مباشرةً إلى الأدمن للاعتماد — لا تأكيد مطلوبٌ من الطبيب الآخر على الموقع، لأنك أقررت أعلاه بأخذ موافقته.</p>
     </section>
   </div>
 
   <div id="done" hidden class="card sent">
     <i class="fas fa-circle-check"></i>
-    <h2>تم إرسال الطلب</h2>
-    <p>وصل طلبُك إلى الأدمن مباشرةً للاعتماد. تبقى مسؤولية المناوبة عليك حتى الاعتماد والتنفيذ الفعلي — تابع الحالة في «طلباتي».</p>
+    <h2 id="requestDoneTitle">تم إرسال الطلب</h2>
+    <p id="requestDoneText">وصل طلبُك إلى الأدمن مباشرةً للاعتماد. تبقى مسؤولية المناوبة عليك حتى الاعتماد والتنفيذ الفعلي — تابع الحالة في «طلباتي».</p>
     <div style="margin-top:20px"><button type="button" class="btn btn-ghost" onclick="AUH.swap.resetForNewRequest()">
       <i class="fas fa-rotate-right"></i> طلب جديد</button></div>
   </div>
@@ -895,6 +927,7 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
 <script src="js/data/parsers/content.js?v=__BUILD_ID__" defer></script>
 <script src="js/data/repository.js?v=__BUILD_ID__" defer></script>
 <script src="js/domain/oncall-schedule.js?v=__BUILD_ID__" defer></script>
+<script src="js/domain/shift-splits.js?v=__BUILD_ID__" defer></script>
 <script src="js/domain/oncall-adjustments.js?v=__BUILD_ID__" defer></script>
 <script src="js/domain/doctor-stats.js?v=__BUILD_ID__" defer></script>
 <script src="js/domain/swap-rules.js?v=__BUILD_ID__" defer></script>

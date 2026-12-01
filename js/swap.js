@@ -32,6 +32,7 @@
    */
   const ADMIN_MODE = new URLSearchParams(global.location.search).get('admin') === '1';
   const schedule = AUH.domain.oncallSchedule;
+  const shiftSplits = AUH.domain.shiftSplits;
   // محرّك فحص الستريب/التعارضات مُستخلَصٌ هنا من `js/domain/swap-rules.js` —
   // يُعاد استخدامه حرفياً في واجهة «البحث عن بديل» (`swap-find.js`) بلا أي
   // تكرارٍ لمنطقه. الأغلفة أدناه (`evaluate`/`coverFeasible`/`swapFeasible`/
@@ -59,6 +60,7 @@
     duties: new Map(),   // key -> [{date, cat, group, night, holiday, hard, hours}]
     months: [],          // ['2026-07', ...] present in the on-call sheet
     kind: 'شيل',
+    splitDate: '', splitFirst: '',
     from: null, to: null,
     shift: null,         // the duty being given away  {date, cat, ...}
     back: null,          // the duty coming back (تبديل متبادل only)
@@ -151,6 +153,7 @@
 
   /** راجع تعليق `ADMIN_MODE` أعلى الملفّ — يفتح خطوة ٢ للاختيار بدل قفلها. */
   function applyAdminMode() {
+    $('splitKind').hidden = true;
     const banner = $('adminModeBanner');
     if (banner) banner.hidden = false;
     const pf = $('adminPasscodeField');
@@ -250,6 +253,11 @@
 
   const keyOf = swapRules.keyOf;
   const dutiesOf = doc => swapRules.dutiesOf(S.duties, doc);
+  const isSplit = () => S.kind === 'شفت';
+  const splitDuties = () => dutiesOf(S.from).filter(d => d.date === S.splitDate && shiftSplits.categoryKey(d.cat));
+  const splitPeriods = () => shiftSplits.requestPeriods({
+    fromName: S.from.name, toName: S.to.name, splitFirst: S.splitFirst
+  });
 
   /**
    * العدد التراكمي المعروض للطبيب — نفسُ رقم بقية الموقع (لائحة المقيمين،
@@ -273,7 +281,10 @@
 
     const render = term => {
       const q = term.trim();
-      items = q.length < 1 ? [] : S.roster.filter(r => smartSearch(`${r.name} ${r.abbr}`, q)).slice(0, 40);
+      items = q.length < 1 ? [] : S.roster.filter(r => {
+        if (inputId === 'q2' && isSplit() && (!r.abbr || (S.from && keyOf(r) === keyOf(S.from)))) return false;
+        return smartSearch(`${r.name} ${r.abbr}`, q);
+      }).slice(0, 40);
       if (!q) { close(); return; }
       if (!items.length) {
         list.innerHTML = '<div class="combo-empty">لا يوجد طبيب بهذا الاسم في اللائحة</div>';
@@ -412,7 +423,7 @@
   function renderEligible() {
     const host = $('elig');
     if (!host) return;
-    if (!S.shift) { host.innerHTML = ''; S._eligShown = 0; S._eligKey = null; return; }
+    if (!S.shift || isSplit()) { host.innerHTML = ''; S._eligShown = 0; S._eligKey = null; return; }
 
     const mutual = S.kind === 'تبديل';
     const list = eligibleFor(S.shift, S.from);
@@ -522,9 +533,10 @@
     const [y, m] = month.split('-').map(Number);
     titleEl.textContent = `${AR_MONTHS[m - 1]} ${y}`;
 
-    const duties = dutiesOf(opts.doctor).filter(d => d.date.startsWith(month));
+    const splitPicker = opts.mode === 'pick' && isSplit();
+    const duties = dutiesOf(opts.doctor).filter(d => d.date.startsWith(month) && (!splitPicker || shiftSplits.categoryKey(d.cat)));
     if (!duties.length && opts.mode === 'pick') {
-      host.innerHTML = `<div class="empty-cal"><i class="fas fa-calendar-xmark"></i><br>لا توجد مناوبات لهذا الطبيب في ${AR_MONTHS[m - 1]}.<br>جرّب شهراً آخر بالأسهم أعلاه.</div>`;
+      host.innerHTML = `<div class="empty-cal"><i class="fas fa-calendar-xmark"></i><br>لا توجد ${splitPicker ? 'مناوبات إسعاف نهارية' : 'مناوبات'} لهذا الطبيب في ${AR_MONTHS[m - 1]}.<br>جرّب شهراً آخر بالأسهم أعلاه.</div>`;
       return;
     }
 
@@ -589,7 +601,7 @@
 
   function verdictBox() {
     const host = $('verdict');
-    if (!S.to || !S.shift) { host.innerHTML = ''; return; }
+    if (!S.to || !S.shift || isSplit()) { host.innerHTML = ''; return; }
 
     const mutual = S.kind === 'تبديل';
     // One source of truth: judge each side on the schedule it ends up with.
@@ -630,6 +642,12 @@
   function summary() {
     const host = $('sumbox');
     if (!S.from || !S.to || !S.shift) { host.innerHTML = ''; return; }
+    if (isSplit()) {
+      host.innerHTML = `<div class="split-summary"><strong>${escapeHtml(S.shift.cat)} — <bdi>${fmt(S.shift.date)}</bdi></strong>` +
+        (S.splitFirst ? splitPeriods().map(p => `<span>${p.label} <bdi>${p.time}</bdi> · ${escapeHtml(p.name)}</span>`).join('') : '') +
+        `<span>تُسجَّل المناوبة كاملةً لصاحبها ${escapeHtml(S.from.name)}.</span></div>`;
+      return;
+    }
     const back = S.kind === 'تبديل' && S.back
       ? `<div class="what">ويأخذ بدلاً منها: ${escapeHtml(S.back.cat)} — <span class="num">${fmt(S.back.date)}</span></div>` : '';
     host.innerHTML =
@@ -640,7 +658,47 @@
       `<div class="what">${S.kind === 'تبديل' ? 'يتبادل معه المناوبة' : 'يأخذ المناوبة'}</div></div>`;
   }
 
+  function renderSplitControls() {
+    const splitting = isSplit();
+    $('splitHelp').hidden = !splitting;
+    $('coverOwnerNote').hidden = splitting;
+    $('splitAgreeText').hidden = !splitting;
+    $('regularAgreeText').hidden = splitting;
+    $('regularResponsibility').hidden = splitting;
+    $('requestFoot').hidden = splitting;
+    $('urgentField').hidden = splitting;
+    if (splitting) $('agree').setAttribute('aria-describedby', 'splitResponsibility');
+    else $('agree').removeAttribute('aria-describedby');
+    const options = splitting ? splitDuties() : [];
+    const dutySelect = $('splitDuty');
+    $('splitDutyWrap').hidden = options.length < 2;
+    dutySelect.replaceChildren(...options.map(duty => new Option(duty.cat, duty.cat)));
+    dutySelect.value = S.shift ? S.shift.cat : '';
+    $('firstDutyHint').textContent = splitting
+      ? 'اختر مناوبة إسعاف داخلي أو باب أو بارد نهارية من جدولك.'
+      : 'اختر اليوم من جدول مناوباتك، ثم انتقل إلى الخطوة التالية.';
+    $('partnerTitle').textContent = splitting ? 'الطبيب المشارك في الشفت' : 'الطبيب الذي سيأخذ المناوبة';
+    $('partnerHint').textContent = splitting
+      ? 'ابحث عن الطبيب الذي وافق على تقاسم المناوبة معك. يمكنك اختياره حتى لو عنده مناوبة قبلها أو بعدها.'
+      : 'ابحث عن الزميل الذي اتّفقت معه مسبقاً. تعرض القائمة المقترحة من تناسبهم المناوبة.';
+    $('splitAssignment').hidden = !splitting;
+    $('swapCalendarDetails').hidden = splitting;
+    if (!splitting) return;
+    const select = $('splitFirst');
+    select.replaceChildren(new Option('اختر الطبيب', ''));
+    if (S.from && S.to) {
+      select.add(new Option(S.from.name, 'owner'));
+      select.add(new Option(S.to.name, 'partner'));
+    }
+    select.disabled = !S.to;
+    select.value = S.splitFirst;
+    $('splitSecond').textContent = S.to && S.splitFirst
+      ? 'الفترة المسائية 14:30–22:00: ' + splitPeriods()[1].name
+      : 'الفترة المسائية 14:30–22:00 يأخذها الطبيب الآخر.';
+  }
+
   function refresh() {
+    renderSplitControls();
     const lock = (id, on) => $(id).classList.toggle('locked', on);
     const done = (id, on) => $(id).classList.toggle('done', on);
 
@@ -656,22 +714,22 @@
     ['s2', 's3', 's4', 's5', 's6'].forEach(id => $(id).classList.remove('current'));
     const mutualNow = S.kind === 'تبديل';
     const currentStep = !S.from ? 's2' : !S.shift ? 's3' : !S.to ? 's4'
-      : (mutualNow && !S.back) ? 's5' : 's6';
+      : ((mutualNow && !S.back) || (isSplit() && !S.splitFirst)) ? 's5' : 's6';
     $(currentStep).classList.add('current');
 
     $('ab1').value = S.from ? S.from.abbr : '';
     $('ab2').value = S.to ? S.to.abbr : '';
 
-    if (S.from) calendar($('cal1'), $('cal1t'), { doctor: S.from, monthIdx: S.m1, mode: 'pick', selected: S.shift && S.shift.date });
+    if (S.from) calendar($('cal1'), $('cal1t'), { doctor: S.from, monthIdx: S.m1, mode: 'pick', selected: isSplit() ? S.splitDate : S.shift && S.shift.date });
     else { $('cal1').innerHTML = ''; $('cal1t').textContent = '—'; }
 
     const mutual = S.kind === 'تبديل';
-    $('s5t').textContent = mutual ? 'اختر المناوبة التي تأخذها أنت' : 'رزنامته قبل الشيل وبعده';
-    $('s5h').textContent = mutual
+    $('s5t').textContent = isSplit() ? 'توزيع فترتي الشفت' : mutual ? 'اختر المناوبة التي تأخذها أنت' : 'رزنامته قبل الشيل وبعده';
+    $('s5h').textContent = isSplit() ? 'تُسجَّل المناوبة في عدّادة صاحبها الأصلي.' : mutual
       ? 'هذه رزنامة الزميل. اضغط على مناوبة خضراء لتأخذها أنت مقابل مناوبتك؛ الحمراء لا تصلح والسبب مكتوب عليها.'
       : 'على اليمين جدوله كما هو الآن، وعلى اليسار كما يصبح بعد أخذه مناوبتك.';
 
-    if (S.to && S.shift) renderStep5();
+    if (!isSplit() && S.to && S.shift) renderStep5();
     else { $('cal2').innerHTML = ''; $('cal2t').textContent = '—'; }
     $('saveImg').disabled = !(S.to && S.shift);
     // in a mutual swap step 5 draws ONE calendar, not two
@@ -1005,7 +1063,9 @@
 
   function validateSend() {
     let ok = !!(S.from && S.to && S.shift) && keyOf(S.from) !== keyOf(S.to);
-    if (ok) {
+    if (ok && isSplit()) {
+      ok = Boolean(shiftSplits.categoryKey(S.shift.cat) && S.to.abbr && S.splitFirst);
+    } else if (ok) {
       const mutual = S.kind === 'تبديل';
       const give = mutual && S.back ? S.back : null;
       ok = afterExchange(dutiesOf(S.to), give, S.shift, S.exceptional).ok
@@ -1025,6 +1085,15 @@
 
   /* ------------------------------------------------------------------- send */
   function payload() {
+    if (isSplit()) {
+      return {
+        kind: S.kind, fromName: S.from.name, fromAbbr: S.from.abbr,
+        shiftDate: S.shift.date, shiftType: S.shift.cat,
+        toName: S.to.name, toAbbr: S.to.abbr, splitFirst: S.splitFirst,
+        reason: $('reason').value === 'سبب آخر' ? 'سبب آخر: ' + $('reasonOther').value.trim() : $('reason').value,
+        notes: $('notes').value.trim()
+      };
+    }
     // "شيل" still has to fill the counterpart questions — the form requires
     // them, and its own instructions say to repeat the original duty there.
     const back = S.kind === 'تبديل' && S.back ? S.back : S.shift;
@@ -1080,16 +1149,18 @@
 
   /** يرسل عبر حسابات النظام الجديد (نظام-التبديل.gs) — لا نموذج Google بعد الآن. */
   function send() {
+    if (ADMIN_MODE && isSplit()) return;
     const data = payload();
+    const splitting = data.kind === 'شفت';
     const btn = $('send');
 
     const requestData = {
       kind: data.kind,
       shiftDate: data.shiftDate, shiftType: data.shiftType,
       toAbbr: data.toAbbr, toName: data.toName,
-      backDate: data.backDate, backType: data.backType,
+      backDate: data.backDate, backType: data.backType, splitFirst: data.splitFirst,
       reason: data.reason, notes: data.notes, phone: $('phone').value.trim(),
-      urgent: $('urgent') && $('urgent').checked,
+      urgent: !splitting && $('urgent').checked,
       agreedResponsibility: $('agree') && $('agree').checked
     };
 
@@ -1110,6 +1181,11 @@
     submit.then(res => {
       btn.disabled = false; btn.classList.remove('is-busy');
       if (!res || res.state !== 'ok') { toast((res && res.message) || 'تعذّر إرسال الطلب.', true); return; }
+      if (splitting && !res.splitApplied) { toast('تعذّر تأكيد تسجيل الشفت. حاول مجدداً.', true); return; }
+      $('requestDoneTitle').textContent = splitting ? 'تم تسجيل الشفت' : 'تم إرسال الطلب';
+      $('requestDoneText').textContent = splitting
+        ? 'توزيع الفترتين مسجّل الآن في جدول المناوبات. تظلّ المناوبة كاملةً باسمك وتبقى مسؤوليتك عن الفترتين.'
+        : 'وصل طلبك إلى الأدمن للاعتماد. تبقى مسؤولية المناوبة عليك حتى الاعتماد والتنفيذ. تابع الحالة في «طلباتي».';
       $('form').hidden = true;
       $('done').hidden = false;
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1156,7 +1232,7 @@
 
   let disarmCancelBtns = null; // listener الوحيد النشط — يُستبدَل لا يتراكم عبر الرسمات
 
-  const MY_KIND_CLASS = { 'شيل': 'kind-shel', 'تبديل': 'kind-swap' };
+  const MY_KIND_CLASS = { 'شيل': 'kind-shel', 'تبديل': 'kind-swap', 'شفت': 'kind-swap' };
 
   function renderMyRequests(list) {
     const host = $('myRequestsList');
@@ -1168,7 +1244,7 @@
     host.innerHTML = list.map(r => {
       const dir = r.perspective === 'toMe' ? `${escapeHtml(r.fromName)} ← يطلب منك` : `أنت ← ${escapeHtml(r.toName)}`;
       const cls = STATUS_CLASS[r.status] || 'pending';
-      const label = STATUS_LABEL[r.status] || r.status;
+      const label = r.kind === 'شفت' && r.status === 'approved' ? 'تم التسجيل' : STATUS_LABEL[r.status] || r.status;
       const urgentBadge = r.urgent ? '<span class="req-badge urgent"><i class="fas fa-triangle-exclamation"></i> عاجل</span>' : '';
       // الإلغاء متاحٌ لصاحب الطلب وحده (لا للطرف الآخر)، وما دام لم يبتّ فيه الأدمن بعد.
       const cancelBtn = (r.perspective === 'mine' && r.status === 'pending_admin')
@@ -1177,7 +1253,9 @@
 
       return `<div class="req-item">
         <div><div class="who">${dir}</div>
-        <div class="what"><span class="req-badge ${MY_KIND_CLASS[r.kind] || ''}">${escapeHtml(r.kind)}</span>${escapeHtml(r.shiftType)} — ${escapeHtml(AUH.dates.formatDisplayDateWithDay(r.shiftDate))}</div></div>
+        <div class="what"><span class="req-badge ${MY_KIND_CLASS[r.kind] || ''}">${escapeHtml(r.kind)}</span>${escapeHtml(r.shiftType)} — ${escapeHtml(AUH.dates.formatDisplayDateWithDay(r.shiftDate))}</div>
+        ${r.kind === 'شفت' && r.splitFirst ? `<div class="what">${shiftSplits.requestPeriods(r).map(p =>
+          `${p.label} <bdi>${p.time}</bdi> · ${escapeHtml(p.name)}`).join('<br>')}</div>` : ''}</div>
         <div class="req-actions">${urgentBadge}<span class="req-badge ${cls}">${escapeHtml(label)}</span>${cancelBtn}</div>
       </div>`;
     }).join('');
@@ -1273,7 +1351,7 @@
   /* ------------------------------------------------------------------ wiring */
   function wire() {
     combo('q1', 'l1', doc => {
-      S.from = doc; S.shift = null; S.back = null;
+      S.from = doc; S.shift = null; S.back = null; S.splitDate = ''; S.splitFirst = '';
       if (doc) openBestMonth(doc);
       chosenBox($('ch1'), doc, () => { $('q1').value = ''; S.from = null; S.shift = null; refresh(); });
       refresh();
@@ -1284,11 +1362,11 @@
         toast('لا يمكن اختيار نفس الطبيب في الطرفين', true);
         $('q2').value = ''; S.to = null; refresh(); return;
       }
-      if (doc && !doc.joined) {
+      if (doc && !isSplit() && !doc.joined) {
         toast(`${doc.name}: ${doc.status || 'غير ملتحق'} — لا يمكن إسناد مناوبة له`, true);
         $('q2').value = ''; S.to = null; refresh(); return;
       }
-      S.to = doc; S.back = null;
+      S.to = doc; S.back = null; S.splitFirst = '';
       if (doc && S.shift) { const i = S.months.indexOf(S.shift.date.slice(0, 7)); if (i >= 0) S.m2 = i; }
       chosenBox($('ch2'), doc, () => { $('q2').value = ''; S.to = null; refresh(); });
       refresh();
@@ -1296,9 +1374,17 @@
 
     $('kind').addEventListener('click', e => {
       const b = e.target.closest('button[data-kind]');
-      if (!b) return;
+      if (!b || (ADMIN_MODE && b.dataset.kind === 'شفت')) return;
       if (S.kind === b.dataset.kind) return;
+      if (isSplit() || b.dataset.kind === 'شفت') $('agree').checked = false;
       S.kind = b.dataset.kind;
+      S.splitDate = '';
+      S.splitFirst = '';
+      if (isSplit() && S.shift) {
+        S.splitDate = S.shift.date;
+        const options = splitDuties();
+        if (!options.includes(S.shift)) S.shift = options[0] || null;
+      }
 
       // Switching the kind of request changes WHO is eligible entirely, so the
       // chosen colleague is cleared — keeping it would leave a name selected
@@ -1318,15 +1404,26 @@
       const cell = e.target.closest('.day[data-date]');
       if (!cell) return;
       const date = cell.dataset.date;
-      const list = dutiesOf(S.from).filter(d => d.date === date);
+      S.splitDate = isSplit() ? date : '';
+      const list = isSplit() ? splitDuties() : dutiesOf(S.from).filter(d => d.date === date);
       if (!list.length) return;
-      // more than one duty on the same day is possible; ask which
-      S.shift = list.length === 1 ? list[0] : list[0];
+      S.shift = list[0];
+      S.splitFirst = '';
       if (S.to) { const i = S.months.indexOf(date.slice(0, 7)); if (i >= 0) S.m2 = i; }
       refresh();
       $('s4').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
 
+
+    $('splitDuty').addEventListener('change', e => {
+      S.shift = splitDuties().find(duty => duty.cat === e.target.value) || null;
+      S.splitFirst = '';
+      refresh();
+    });
+    $('splitFirst').addEventListener('change', e => {
+      S.splitFirst = e.target.value;
+      refresh();
+    });
 
     $('reason').addEventListener('change', () => {
       const other = $('reason').value === 'سبب آخر';
@@ -1377,7 +1474,7 @@
    * جديد في كل مرة، رغم أنه لم يخرج فعلاً.
    */
   function resetForNewRequest() {
-    S.to = null; S.shift = null; S.back = null;
+    S.to = null; S.shift = null; S.back = null; S.splitDate = ''; S.splitFirst = '';
     $('q2').value = ''; $('ab2').value = ''; $('ch2').innerHTML = '';
     $('notes').value = ''; $('phone').value = '';
     $('reason').value = ''; $('reasonOther').value = ''; $('reasonOther').hidden = true;

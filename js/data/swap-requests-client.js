@@ -27,7 +27,18 @@
 
   /** @returns {Promise<{state:'ok', id}|{state:'error', message}>} */
   function submitRequest(token, data) {
-    return client.postAndPoll('submitRequest', Object.assign({ token: token }, data), QUICK);
+    return submit('submitRequest', { token }, data);
+  }
+
+  async function submit(action, auth, data) {
+    if (data.kind === 'شفت') {
+      // An older deployment may record the request as a full cover or queue it for approval.
+      const availability = await readShiftSplits(data.shiftDate).catch(() => null);
+      if (!availability || availability.appliesOnSubmit !== true) {
+        throw new Error('تسجيل الشفت الفوري غير متاح الآن. حاول لاحقاً.');
+      }
+    }
+    return client.postAndPoll(action, Object.assign(auth, data), QUICK);
   }
 
   /** @returns {Promise<{state:'ok', requests:Array}|{state:'error', message}>} */
@@ -41,8 +52,40 @@
   }
 
   /** @returns {Promise<{state:'ok', requests:Array}|{state:'error', message}>} */
-  function adminListRequests(passcode) {
-    return client.postAndPoll('adminListRequests', { passcode: passcode }, QUICK);
+  async function adminListRequests(passcode) {
+    const requests = [];
+    let offset = 0;
+    let created = false;
+    do {
+      const page = await client.postAndPoll('adminListRequests', { passcode, offset, limit: 60 }, QUICK);
+      if (!page || page.state !== 'ok') return page;
+      created = created || page.created;
+      requests.push(...(page.requests || []));
+      if (page.nextOffset == null) return { state: 'ok', requests, created };
+      if (page.nextOffset <= offset) throw new Error('تعذّر تحميل الصفحة التالية من سجلّ الطلبات.');
+      offset = page.nextOffset;
+    } while (true);
+  }
+
+  async function readShiftSplits(date) {
+    const query = { action: 'publicShiftSplits', date };
+    let result;
+    try {
+      result = await client.jsonp(query, 7000);
+    } catch (error) {
+      const search = new URLSearchParams(query);
+      const response = await global.fetch(endpoint() + '?' + search, {
+        cache: 'no-store', signal: typeof global.AbortSignal?.timeout === 'function' ? global.AbortSignal.timeout(8000) : undefined
+      });
+      result = await response.json();
+    }
+    if (result.state !== 'ok') throw new Error('تعذّر تحميل تقسيم المناوبات.');
+    return result;
+  }
+
+  async function publicShiftSplits(date) {
+    const result = await readShiftSplits(date);
+    return result.splits || [];
   }
 
   /** @returns {Promise<{state:'ok'}|{state:'error', message}>} */
@@ -62,7 +105,7 @@
    * @returns {Promise<{state:'ok', id}|{state:'error', message}>}
    */
   function adminSubmitRequest(passcode, data) {
-    return client.postAndPoll('adminSubmitRequest', Object.assign({ passcode: passcode }, data), QUICK);
+    return submit('adminSubmitRequest', { passcode }, data);
   }
 
   /**
@@ -87,6 +130,6 @@
   AUH.data.swapRequests = {
     submitRequest, myRequests, cancelRequest, adminListRequests, adminDecideRequest,
     retryScheduleExecution, adminSubmitRequest, adminDecideRequestsBulk,
-    adminSetAutoApprove, adminGetAutoApproveStatus
+    adminSetAutoApprove, adminGetAutoApproveStatus, publicShiftSplits
   };
 })(typeof window !== 'undefined' ? window : globalThis);

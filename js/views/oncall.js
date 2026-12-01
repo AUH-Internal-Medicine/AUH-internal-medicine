@@ -14,6 +14,16 @@
   const { getDayName, nowStamp } = AUH.dates;
   const { mcn, showToast } = AUH.ui;
   const AM = AUH.constants.MONTH_NAMES;
+  const shiftSplits = AUH.domain.shiftSplits;
+  const splitCache = new Map();
+  const splitPending = new Set();
+
+  function splitAnnotation(split) {
+    const periods = shiftSplits.periods(split.first, split.second);
+    return `<span class="oncall-shift-split"><strong>شفت</strong>${periods.map(p => (
+      `<span class="oncall-split-period"><span>${p.label} <bdi>${p.time}</bdi></span><b>${escapeHtml(p.name)}</b></span>`
+    )).join('')}</span>`;
+  }
 
   AUH.views.oncall = {
   getOncRow(ds) {
@@ -566,7 +576,15 @@
       const schedule = isYear1 ? this.getCategorySchedule(cn, dstr) : null;
       const scheduleHtml = schedule && (schedule.time || schedule.duration) ? `<div class="oncall-schedule-meta${schedule.isHoliday ? ' holiday' : ''}"><span>${schedule.time || '-'}</span><span>${schedule.duration || '-'}</span></div>` : '';
 
-      const nameTag = n => `<span class="oncall-name-tag">${mcn(n.name, n.phone, n.resAbbr, n.phone2)}</span>`;
+      const categoryKey = isYear1 && shiftSplits.categoryKey(cn);
+      const splits = categoryKey ? (splitCache.get(dstr)?.splits || []).filter(
+        split => shiftSplits.categoryKey(split.category) === categoryKey
+      ) : [];
+      const nameTag = n => {
+        const split = splits.find(item => normAr(item.owner) === normAr(n.resAbbr));
+        const owner = `<span class="oncall-name-tag">${mcn(n.name, n.phone, n.resAbbr, n.phone2)}</span>`;
+        return split ? `<span class="oncall-split-owner">${owner}${splitAnnotation(split)}</span>` : owner;
+      };
 
       const halves = isYear1 ? this.categoryMergeHalves(cn, dstr, names) : null;
       const teamed = !halves && this.teamedCategory(cn, isYear1) && names.length > 3;
@@ -627,6 +645,30 @@
     this.renderOncallRawTable();
   },
 
+  refreshVisibleOncallSplits(force) {
+    const date = this.selectedOncallDate;
+    const display = document.getElementById('oncallDayDisplay');
+    if (this.activeTab === 'oncall' && date && display?.dataset.shiftSplitDate === date) {
+      this.refreshOncallSplits(date, force);
+    }
+  },
+
+  refreshOncallSplits(date, force = false) {
+    const cached = splitCache.get(date);
+    if (splitPending.has(date) || (!force && cached && Date.now() - cached.at < (cached.failed ? 30000 : 120000))) return;
+    splitPending.add(date);
+    AUH.data.swapRequests.publicShiftSplits(date).then(splits => {
+      splitCache.set(date, { at: Date.now(), splits });
+    }, () => {
+      splitCache.set(date, { at: Date.now(), splits: cached?.splits || [], failed: true });
+    }).finally(() => {
+      splitPending.delete(date);
+      const fresh = splitCache.get(date);
+      const changed = fresh.failed !== cached?.failed || JSON.stringify(fresh.splits) !== JSON.stringify(cached?.splits || []);
+      if (changed && this.activeTab === 'oncall' && this.selectedOncallDate === date) this.showOncallDate(date);
+    });
+  },
+
   showOncallDate(ds) {
     const dp = document.getElementById('oncallDayDisplay');
     const dstr = ds || this.selectedOncallDate || this.today;
@@ -647,6 +689,7 @@
     const entries2 = Object.entries(cats2);
 
     if (!entries1.length && !entries2.length) {
+      delete dp.dataset.shiftSplitDate;
       dp.innerHTML = `<div class="oncall-day-card"><h3><i class="fas fa-calendar-day"></i> ${dstr} - ${getDayName(dstr)}</h3><p style="color:var(--text-secondary);">لا توجد مناوبات لهذا التاريخ.</p></div>`;
       return;
     }
@@ -670,8 +713,15 @@
       h += entries2.length ? this.oncallCategoriesSectionHtml(entries2, dstr, false) : '<p style="color:var(--text-secondary);">لا توجد مناوبات مسجلة لهذا التاريخ.</p>';
     }
 
+    const canHaveSplits = entries1.some(([category]) => shiftSplits.categoryKey(category));
+    if (canHaveSplits) dp.dataset.shiftSplitDate = dstr;
+    else delete dp.dataset.shiftSplitDate;
+    if (canHaveSplits && splitCache.get(dstr)?.failed) {
+      h += '<p class="oncall-splits-status" role="status">تعذّر تحديث بيانات الشفت لهذا اليوم.</p>';
+    }
     h += `<div class="oncall-export-actions"><button class="download-btn" onclick="app.downloadOncallImage(this)"><i class="fas fa-camera btn-icon"></i><span class="btn-spinner"></span> تحميل المناوبات كصورة</button></div></div>`;
     dp.innerHTML = h;
+    if (canHaveSplits) this.refreshOncallSplits(dstr);
   }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

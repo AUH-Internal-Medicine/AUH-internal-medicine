@@ -20,6 +20,10 @@ body{margin:0;background:var(--surface-sunk);color:var(--ink);font-family:'IBM P
 .wrap{max-width:900px;margin:0 auto;padding:24px 16px 60px}
 .gate{min-height:100vh;display:grid;place-items:center;padding:20px}
 .gate[hidden]{display:none}
+.month-filter{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+#requestMonth{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:.4rem .6rem}
+#showGateCode{margin-block:8px}
+.split-periods{margin:8px 0;display:grid;gap:4px;font-size:.9rem}
 .card{background:var(--surface);border:1px solid var(--rule);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
 .gate .card{max-width:360px;width:100%;text-align:center}
 .gate .lock{font-size:30px;color:var(--primary);margin-bottom:8px}
@@ -210,7 +214,8 @@ h1{font-size:1.2em;margin:0 0 4px}
     <h2>لوحة طلبات التبديل</h2>
     <p class="sub">أوّل دخولٍ يُنشئ كلمةَ السرّ (٤ أحرفٍ على الأقل)، وما بعده دخولٌ بها. تُفحَص على الخادم نفسِه — لا سترٌ محليّ هنا.</p>
     <form id="gateForm" autocomplete="off">
-      <input id="gateInput" type="password" inputmode="numeric" autocomplete="off" aria-label="كلمة السرّ">
+      <input id="gateInput" type="password" inputmode="text" autocomplete="new-password" autocapitalize="off" spellcheck="false" aria-label="كلمة سرّ إدارة التبديلات">
+      <button type="button" id="showGateCode" class="btn" aria-pressed="false">إظهار كلمة السرّ</button>
       <button class="btn" id="gateBtn" type="submit"><i class="fas fa-right-to-bracket"></i> دخول</button>
     </form>
     <div class="err" id="gateErr" role="alert"></div>
@@ -219,15 +224,20 @@ h1{font-size:1.2em;margin:0 0 4px}
 
 <div id="page" hidden class="wrap">
   <h1>لوحة طلبات التبديل</h1>
-  <div class="sub">موافقة/رفض — الاعتماد ينفّذ التبديل تلقائياً على الجدول.</div>
+  <div class="sub">هنا تراجع طلبات الشيل والتبديل. طلبات الشفت تُسجَّل فوراً من حساب صاحب المناوبة وتظهر هنا في السجلّ.</div>
   <div class="tabs" id="tabs">
     <button type="button" data-f="pending" class="on">بانتظار القرار <span class="tab-count" id="cnt-pending"></span></button>
     <button type="button" data-f="all">الكل <span class="tab-count" id="cnt-all"></span></button>
     <button type="button" data-f="shel">شيل فقط <span class="tab-count" id="cnt-shel"></span></button>
     <button type="button" data-f="swap">تبديل فقط <span class="tab-count" id="cnt-swap"></span></button>
+    <button type="button" data-f="split">شفت فقط <span class="tab-count" id="cnt-split"></span></button>
     <button type="button" data-f="approved">مقبولة <span class="tab-count" id="cnt-approved"></span></button>
     <button type="button" data-f="rejected">مرفوضة <span class="tab-count" id="cnt-rejected"></span></button>
     <button type="button" data-f="failed">بحاجة لإعادة محاولة <span class="tab-count" id="cnt-failed"></span></button>
+  </div>
+  <div class="month-filter">
+    <label for="requestMonth">شهر المناوبة</label>
+    <select id="requestMonth"></select>
   </div>
   <div class="search-box">
     <i class="fas fa-magnifying-glass"></i>
@@ -236,9 +246,9 @@ h1{font-size:1.2em;margin:0 0 4px}
   <div class="toolbar">
     <button type="button" id="sortBtn"><i class="fas fa-arrow-down-wide-short"></i> الأحدث أولاً</button>
     <button type="button" id="refreshBtn"><i class="fas fa-rotate"></i> تحديث</button>
-    <button type="button" id="exportBtn"><i class="fas fa-file-excel"></i> تحميل السجل Excel</button>
+    <button type="button" id="exportBtn"><i class="fas fa-file-excel"></i> تحميل سجلّ الشهر Excel</button>
     <button type="button" id="manualAccountToggle"><i class="fas fa-user-plus"></i> تسجيل حساب يدوياً</button>
-    <a href="swap.html?admin=1" target="_blank" rel="noopener" id="manualRequestLink" class="toolbar-link"><i class="fas fa-plus"></i> إضافة طلب تبديل/شيل يدويّ</a>
+    <a href="swap.html?admin=1" target="_blank" rel="noopener" id="manualRequestLink" class="toolbar-link"><i class="fas fa-plus"></i> إضافة طلب يدويّ</a>
   </div>
 
   <div class="card auto-approve-card" id="autoApproveCard" style="margin-bottom:16px">
@@ -317,6 +327,7 @@ h1{font-size:1.2em;margin:0 0 4px}
 <script src="js/data/parsers/content.js?v=__BUILD_ID__" defer></script>
 <script src="js/data/repository.js?v=__BUILD_ID__" defer></script>
 <script src="js/domain/oncall-schedule.js?v=__BUILD_ID__" defer></script>
+<script src="js/domain/shift-splits.js?v=__BUILD_ID__" defer></script>
 <script src="js/domain/oncall-adjustments.js?v=__BUILD_ID__" defer></script>
 <script src="js/domain/doctor-stats.js?v=__BUILD_ID__" defer></script>
 <script>
@@ -332,6 +343,37 @@ h1{font-size:1.2em;margin:0 0 4px}
   let passcode = null; // في الذاكرة فقط — لا يُحفظ، يُطلب من جديد عند إعادة التحميل
   let requests = [];
   let filter = 'pending';
+  const monthParts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Asia/Damascus', year: 'numeric', month: '2-digit'
+  }).formatToParts(new Date());
+  const currentMonth = ['year', 'month'].map(type => monthParts.find(part => part.type === type).value).join('-');
+  let requestMonth = currentMonth;
+  let loadingRequests = false;
+
+  function dutyMonth(request) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(request.shiftDate || '') ? request.shiftDate.slice(0, 7) : '';
+  }
+
+  function monthOptions() {
+    const select = el('requestMonth');
+    const months = new Set([currentMonth, requestMonth, ...requests.map(dutyMonth)]);
+    select.replaceChildren(...[...months].filter(Boolean).sort().reverse().map(month => {
+      const [year, number] = month.split('-');
+      return new Option(AUH.constants.MONTH_NAMES[Number(number) - 1] + ' ' + year, month);
+    }));
+    if (months.has('')) select.add(new Option('بلا تاريخ مناوبة', ''));
+    select.value = requestMonth;
+  }
+
+  function monthRequests() {
+    return requests.filter(request => dutyMonth(request) === requestMonth);
+  }
+
+  function submittedAt(stamp) {
+    const match = String(stamp || '').match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+    if (!match) return 'وقت الإرسال غير مسجّل';
+    return `أُرسل: <bdi>${escapeHtml(match[1])} · ${escapeHtml(match[2])}</bdi> (دمشق)`;
+  }
   let sortDesc = true; // الأحدث أولاً افتراضياً
   let selectedIds = new Set(); // تحديدٌ متعدّد للقرار الجماعي — يُفرَّغ عند كل load()
 
@@ -455,7 +497,7 @@ h1{font-size:1.2em;margin:0 0 4px}
     return escapeHtml(AUH.dates.formatDisplayDateWithDay(iso));
   }
 
-  const KIND_CLASS = { 'شيل': 'kind-shel', 'تبديل': 'kind-swap' };
+  const KIND_CLASS = { 'شيل': 'kind-shel', 'تبديل': 'kind-swap', 'شفت': 'kind-swap' };
   function kindBadge(kind) {
     return `<span class="kind-badge ${KIND_CLASS[kind] || ''}">${escapeHtml(kind)}</span>`;
   }
@@ -481,24 +523,30 @@ h1{font-size:1.2em;margin:0 0 4px}
   const FAILED = r => r.scheduleResult && r.scheduleResult.indexOf('فشل') === 0;
 
   /** عدّادٌ على كل تبويب — يعكس إجمالي الطلبات دائماً، لا الطلبات المعروضة حالياً. */
-  function updateTabCounts() {
+  function updateTabCounts(requests) {
     const set = (id, n) => { const el2 = el(id); if (el2) el2.textContent = n; };
-    set('cnt-pending', requests.filter(r => r.status === 'pending_admin').length);
+    set('cnt-pending', requests.filter(canDecideRequest).length);
     set('cnt-all', requests.length);
     set('cnt-shel', requests.filter(r => r.kind === 'شيل').length);
     set('cnt-swap', requests.filter(r => r.kind === 'تبديل').length);
+    set('cnt-split', requests.filter(r => r.kind === 'شفت').length);
     set('cnt-failed', requests.filter(FAILED).length);
     set('cnt-approved', requests.filter(r => r.status === 'approved').length);
     set('cnt-rejected', requests.filter(r => r.status === 'rejected_by_admin' || r.status === 'cancelled_by_requester').length);
   }
 
+  const canDecideRequest = r => r.status === 'pending_admin' && r.kind !== 'شفت';
+
   function render() {
-    updateTabCounts();
+    monthOptions();
+    const monthly = monthRequests();
+    updateTabCounts(monthly);
     const host = el('list');
-    let shown = requests.filter(r => {
-      if (filter === 'pending') return r.status === 'pending_admin';
+    let shown = monthly.filter(r => {
+      if (filter === 'pending') return canDecideRequest(r);
       if (filter === 'shel') return r.kind === 'شيل';
       if (filter === 'swap') return r.kind === 'تبديل';
+      if (filter === 'split') return r.kind === 'شفت';
       if (filter === 'failed') return FAILED(r);
       if (filter === 'approved') return r.status === 'approved';
       if (filter === 'rejected') return r.status === 'rejected_by_admin' || r.status === 'cancelled_by_requester';
@@ -513,12 +561,12 @@ h1{font-size:1.2em;margin:0 0 4px}
       const ka = a.createdAt || '', kb = b.createdAt || '';
       return sortDesc ? kb.localeCompare(ka) : ka.localeCompare(kb);
     });
-    if (!shown.length) { host.innerHTML = '<p class="empty">لا طلبات هنا.</p>'; return; }
+    if (!shown.length) { host.innerHTML = '<p class="empty">لا طلبات هنا.</p>'; updateBulkBar([]); return; }
 
     host.innerHTML = shown.map(r => {
-      const label = STATUS_LABEL[r.status] || r.status;
+      const label = r.kind === 'شفت' && r.status === 'approved' ? 'تم التسجيل فوراً' : STATUS_LABEL[r.status] || r.status;
       const cls = STATUS_CLASS[r.status] || 'status';
-      const canDecide = r.status === 'pending_admin';
+      const canDecide = canDecideRequest(r);
       return `<div class="req${selectedIds.has(r.id) ? ' selected' : ''}" data-id="${escapeHtml(r.id)}">
         ${canDecide ? `<input type="checkbox" class="req-select" data-id="${escapeHtml(r.id)}" ${selectedIds.has(r.id) ? 'checked' : ''} title="تحديدٌ للقرار الجماعي">` : ''}
         <div class="top">
@@ -530,6 +578,9 @@ h1{font-size:1.2em;margin:0 0 4px}
           </div></div>
           <div>${r.urgent ? '<span class="badge urgent"><i class="fas fa-triangle-exclamation"></i> عاجل</span> ' : ''}${r.adminNote && r.adminNote.indexOf('قُبِل تلقائياً') === 0 ? '<span class="badge auto" title="قُبِل تلقائياً — ضمن قواعد توازن الذكور والإناث"><i class="fas fa-robot"></i> تلقائي</span> ' : ''}<span class="badge ${cls}">${escapeHtml(label)}</span></div>
         </div>
+        <div class="meta">${submittedAt(r.createdAt)}</div>
+        ${r.kind === 'شفت' && r.splitFirst ? `<div class="split-periods">${AUH.domain.shiftSplits.requestPeriods(r).map(p =>
+          `<span>${p.label} <bdi>${p.time}</bdi> · ${escapeHtml(p.name)}</span>`).join('')}</div>` : ''}
         ${scheduleResultHtml(r)}
         ${r.reason ? `<div class="notes"><b>السبب:</b> ${escapeHtml(r.reason)}</div>` : ''}
         ${r.notes ? `<div class="notes">${escapeHtml(r.notes)}</div>` : ''}
@@ -537,7 +588,7 @@ h1{font-size:1.2em;margin:0 0 4px}
         ${canDecide && CTX.ready ? `<div class="stat-row">
             <span>${statsLine(r.fromAbbr, r.fromName)}</span><span>${statsLine(r.toAbbr, r.toName)}</span>
           </div>
-          ${genderBoxHtml(genderPreview(r.shiftDate, r.shiftType, r.fromAbbr, r.toAbbr))}
+          ${r.kind !== 'شفت' ? genderBoxHtml(genderPreview(r.shiftDate, r.shiftType, r.fromAbbr, r.toAbbr)) : ''}
           ${r.kind === 'تبديل' && r.backDate ? genderBoxHtml(genderPreview(r.backDate, r.backType, r.toAbbr, r.fromAbbr)) : ''}` : ''}
         ${canDecide ? `<div class="actions">
             <input type="text" placeholder="ملاحظة (اختياري)" class="note-input">
@@ -586,7 +637,7 @@ h1{font-size:1.2em;margin:0 0 4px}
         updateBulkBar();
       });
     });
-    updateBulkBar(shown.filter(r => r.status === 'pending_admin').map(r => r.id));
+    updateBulkBar(shown.filter(canDecideRequest).map(r => r.id));
   }
 
   /**
@@ -628,8 +679,11 @@ h1{font-size:1.2em;margin:0 0 4px}
     AUH.data.swapRequests.adminDecideRequestsBulk(passcode, ids, decision, note)
       .then(res => {
         if (!res || res.state !== 'ok') { alert((res && res.message) || 'تعذّر تنفيذ القرار الجماعي.'); return; }
-        if (res.skipped && res.skipped.length) {
-          alert(`تمّ تنفيذ القرار على ${res.decided.length} طلباً. تخطّينا ${res.skipped.length} لم تعد بانتظار القرار (تغيّرت حالتها قبل الضغط).`);
+        const skipped = (res.skipped || []).length;
+        const failures = res.failures || [];
+        if (skipped || failures.length) {
+          alert([`تمّ تنفيذ القرار على ${res.decided.length} طلباً، وتخطّي ${skipped} طلباً تغيّرت حالته.`,
+            ...failures.map(item => item.message)].join('\n'));
         }
         selectedIds.clear();
         el('bulkNoteInput').value = '';
@@ -735,6 +789,8 @@ h1{font-size:1.2em;margin:0 0 4px}
    */
   function load() {
     const btn = el('refreshBtn');
+    if (loadingRequests) return;
+    loadingRequests = true;
     if (btn) btn.classList.add('spin');
     AUH.data.swapRequests.adminListRequests(passcode).then(res => {
       if (!res || res.state !== 'ok') { el('list').innerHTML = `<p class="empty">${escapeHtml((res && res.message) || 'تعذّر التحميل.')}</p>`; return; }
@@ -743,7 +799,7 @@ h1{font-size:1.2em;margin:0 0 4px}
       const ts = el('lastRefresh');
       if (ts) ts.textContent = 'آخر تحديث: ' + new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     }).catch(() => { el('list').innerHTML = '<p class="empty">تعذّر التحميل — أعد المحاولة.</p>'; })
-      .finally(() => { if (btn) btn.classList.remove('spin'); });
+      .finally(() => { loadingRequests = false; if (btn) btn.classList.remove('spin'); });
   }
 
   function autoRefreshTick() {
@@ -777,17 +833,11 @@ h1{font-size:1.2em;margin:0 0 4px}
   el('bulkApproveBtn').addEventListener('click', () => bulkDecide('approve'));
   el('bulkRejectBtn').addEventListener('click', () => bulkDecide('reject'));
 
-  /** حالة القبول التلقائي — تُحمَّل مرّةً بعد نجاح كلمة السرّ، وتُبدَّل من هنا مباشرةً. */
-  function loadAutoApproveStatus() {
+  function renderAutoApproveStatus(enabled) {
     const status = el('autoApproveStatus');
-    AUH.data.swapRequests.adminGetAutoApproveStatus(passcode)
-      .then(res => {
-        if (!res || res.state !== 'ok') { status.textContent = 'تعذّر معرفة الحالة.'; return; }
-        el('autoApproveToggle').checked = res.enabled;
-        status.textContent = res.enabled ? 'مُفعَّل' : 'متوقِّف';
-        status.classList.toggle('on', res.enabled);
-      })
-      .catch(() => { status.textContent = 'تعذّر معرفة الحالة.'; });
+    el('autoApproveToggle').checked = enabled;
+    status.textContent = enabled ? 'مُفعَّل' : 'متوقِّف';
+    status.classList.toggle('on', enabled);
   }
   el('autoApproveToggle').addEventListener('change', () => {
     const toggle = el('autoApproveToggle');
@@ -812,15 +862,17 @@ h1{font-size:1.2em;margin:0 0 4px}
   });
 
   function exportLogExcel() {
-    if (!requests.length) { alert('لا طلبات لتصديرها بعد.'); return; }
-    const rows = requests.map(r => ({
+    const monthly = monthRequests();
+    if (!monthly.length) { alert('لا طلبات لتصديرها لهذا الشهر.'); return; }
+    const rows = monthly.map(r => ({
       'النوع': r.kind,
       'من (اسم)': r.fromName, 'من (اختصار)': r.fromAbbr,
       'إلى (اسم)': r.toName, 'إلى (اختصار)': r.toAbbr,
       'تاريخ المناوبة': r.shiftDate, 'نوع المناوبة': r.shiftType,
       'تاريخ المقابل': r.backDate || '', 'نوع المقابل': r.backType || '',
+      'صاحب الفترة النهارية': r.kind === 'شفت' && r.splitFirst ? AUH.domain.shiftSplits.requestPeriods(r)[0].name : '',
       'عاجل': r.urgent ? 'نعم' : '',
-      'الحالة': STATUS_LABEL[r.status] || r.status,
+      'الحالة': r.kind === 'شفت' && r.status === 'approved' ? 'تم التسجيل فوراً' : STATUS_LABEL[r.status] || r.status,
       'السبب': r.reason || '', 'ملاحظات مقدّم الطلب': r.notes || '', 'هاتف مقدّم الطلب': r.phone || '',
       'تاريخ التقديم': r.createdAt || '', 'تاريخ قرار الأدمن': r.decidedAt || '',
       'ملاحظة الأدمن': r.adminNote || '', 'نتيجة التنفيذ على الجدول': r.scheduleResult || ''
@@ -870,23 +922,41 @@ h1{font-size:1.2em;margin:0 0 4px}
     render();
   });
 
+  el('requestMonth').addEventListener('change', e => {
+    requestMonth = e.target.value;
+    selectedIds.clear();
+    el('bulkNoteInput').value = '';
+    render();
+  });
+
+  el('showGateCode').addEventListener('click', e => {
+    const input = el('gateInput');
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    e.currentTarget.textContent = show ? 'إخفاء كلمة السرّ' : 'إظهار كلمة السرّ';
+    e.currentTarget.setAttribute('aria-pressed', String(show));
+  });
+
   el('gateForm').addEventListener('submit', e => {
     e.preventDefault();
     const tryCode = el('gateInput').value.trim();
     if (!tryCode) return;
     el('gateBtn').disabled = true;
-    AUH.data.swapRequests.adminListRequests(tryCode).then(res => {
+    el('gateErr').textContent = 'جارٍ التحقّق من الاتصال…';
+    AUH.data.swapRequests.adminGetAutoApproveStatus(tryCode).then(res => {
       el('gateBtn').disabled = false;
       if (!res || res.state !== 'ok') { el('gateErr').textContent = (res && res.message) || 'تعذّر الدخول.'; return; }
       passcode = tryCode;
-      requests = res.requests || [];
+      el('gateInput').value = '';
+      el('gateErr').textContent = '';
       el('gate').hidden = true;
       el('page').hidden = false;
       if (res.created) alert('تم إنشاء كلمة سرّ الأدمن الآن — احفظها، لا استرجاع لها إن نُسيت (راجع تعليق CONFIG في نظام-التبديل.gs للاسترجاع من المحرّر).');
-      render();
-      el('lastRefresh').textContent = 'آخر تحديث: ' + new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      loadScheduleContext().then(render); // الإحصائيات تصل لاحقاً ولا تؤخّر ظهور القائمة
-      loadAutoApproveStatus();
+      el('list').textContent = 'جارٍ تحميل الطلبات…';
+      monthOptions();
+      load();
+      loadScheduleContext().then(() => { if (requests.length) render(); }); // الإحصائيات تصل لاحقاً ولا تؤخّر ظهور القائمة
+      renderAutoApproveStatus(Boolean(res.enabled));
       startAutoRefresh();
     }).catch(err => { el('gateBtn').disabled = false; el('gateErr').textContent = err.message || 'تعذّر الدخول.'; });
   });
