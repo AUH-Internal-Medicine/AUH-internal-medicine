@@ -30,6 +30,10 @@
     return submit('submitRequest', { token }, data);
   }
 
+  function editShiftSplit(token, id, data) {
+    return client.postAndPoll('editShiftSplit', Object.assign({ token, id }, data), QUICK);
+  }
+
   async function submit(action, auth, data) {
     if (data.kind === 'شفت') {
       // An older deployment may record the request as a full cover or queue it for approval.
@@ -128,7 +132,7 @@
   }
 
   AUH.data.swapRequests = {
-    submitRequest, myRequests, cancelRequest, adminListRequests, adminDecideRequest,
+    submitRequest, editShiftSplit, myRequests, cancelRequest, adminListRequests, adminDecideRequest,
     retryScheduleExecution, adminSubmitRequest, adminDecideRequestsBulk,
     adminSetAutoApprove, adminGetAutoApproveStatus, publicShiftSplits
   };

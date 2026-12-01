@@ -60,7 +60,7 @@
     duties: new Map(),   // key -> [{date, cat, group, night, holiday, hard, hours}]
     months: [],          // ['2026-07', ...] present in the on-call sheet
     kind: 'شيل',
-    splitDate: '', splitFirst: '',
+    splitDate: '', splitFirst: '', editSplitId: '',
     from: null, to: null,
     shift: null,         // the duty being given away  {date, cat, ...}
     back: null,          // the duty coming back (تبديل متبادل only)
@@ -661,6 +661,11 @@
   function renderSplitControls() {
     const splitting = isSplit();
     $('splitHelp').hidden = !splitting;
+    $('sendLabel').textContent = S.editSplitId ? 'حفظ تعديل الشفت' : 'إرسال الطلب';
+    $('cancelSplitEdit').hidden = !S.editSplitId;
+    $('kind').querySelectorAll('button').forEach(button => {
+      button.disabled = Boolean(S.editSplitId && button.dataset.kind !== 'شفت');
+    });
     $('coverOwnerNote').hidden = splitting;
     $('splitAgreeText').hidden = !splitting;
     $('regularAgreeText').hidden = splitting;
@@ -1149,9 +1154,10 @@
 
   /** يرسل عبر حسابات النظام الجديد (نظام-التبديل.gs) — لا نموذج Google بعد الآن. */
   function send() {
-    if (ADMIN_MODE && isSplit()) return;
+    if ((ADMIN_MODE && isSplit()) || $('send').classList.contains('is-busy')) return;
     const data = payload();
     const splitting = data.kind === 'شفت';
+    const editId = S.editSplitId;
     const btn = $('send');
 
     const requestData = {
@@ -1174,7 +1180,9 @@
     } else {
       const token = AUH.storage.get(TOKEN_KEY);
       if (!token) { toast('سجّل الدخول أولاً.', true); return; }
-      submit = AUH.data.swapRequests.submitRequest(token, requestData);
+      submit = editId
+        ? AUH.data.swapRequests.editShiftSplit(token, editId, requestData)
+        : AUH.data.swapRequests.submitRequest(token, requestData);
     }
 
     btn.disabled = true; btn.classList.add('is-busy');
@@ -1182,10 +1190,11 @@
       btn.disabled = false; btn.classList.remove('is-busy');
       if (!res || res.state !== 'ok') { toast((res && res.message) || 'تعذّر إرسال الطلب.', true); return; }
       if (splitting && !res.splitApplied) { toast('تعذّر تأكيد تسجيل الشفت. حاول مجدداً.', true); return; }
-      $('requestDoneTitle').textContent = splitting ? 'تم تسجيل الشفت' : 'تم إرسال الطلب';
+      $('requestDoneTitle').textContent = editId ? 'تم تعديل الشفت' : splitting ? 'تم تسجيل الشفت' : 'تم إرسال الطلب';
       $('requestDoneText').textContent = splitting
         ? 'توزيع الفترتين مسجّل الآن في جدول المناوبات. تظلّ المناوبة كاملةً باسمك وتبقى مسؤوليتك عن الفترتين.'
         : 'وصل طلبك إلى الأدمن للاعتماد. تبقى مسؤولية المناوبة عليك حتى الاعتماد والتنفيذ. تابع الحالة في «طلباتي».';
+      S.editSplitId = '';
       $('form').hidden = true;
       $('done').hidden = false;
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1208,15 +1217,105 @@
     cancelled_by_requester: 'rejected'
   };
 
+  let splitDeletePending = false;
+
+  function beginSplitEdit(request) {
+    if (!S.from || normAr(S.from.abbr) !== normAr(request.fromAbbr)) {
+      toast('سجّل الدخول بحساب صاحب المناوبة.', true);
+      return;
+    }
+    if ($('send').classList.contains('is-busy')) return;
+    S.editSplitId = request.id;
+    S.kind = 'شفت';
+    S.back = null;
+    S.splitDate = request.shiftDate;
+    const category = shiftSplits.categoryKey(request.shiftType);
+    S.shift = splitDuties().find(duty => shiftSplits.categoryKey(duty.cat) === category) || null;
+    S.to = S.roster.find(person => normAr(person.abbr) === normAr(request.toAbbr)) || null;
+    S.splitFirst = S.to ? request.splitFirst : '';
+    $('kind').querySelectorAll('button').forEach(button => {
+      button.classList.toggle('on', button.dataset.kind === S.kind);
+    });
+    $('q2').disabled = false;
+    $('q2').value = S.to?.name || '';
+    chosenBox($('ch2'), S.to, () => {
+      $('q2').value = ''; S.to = null; S.splitFirst = ''; refresh();
+    });
+    $('phone').value = request.phone || '';
+    $('notes').value = request.notes || '';
+    const reason = request.reason || '';
+    const knownReason = [...$('reason').options].some(option => option.value === reason);
+    $('reason').value = knownReason ? reason : 'سبب آخر';
+    $('reasonOther').hidden = $('reason').value !== 'سبب آخر';
+    $('reasonOther').value = knownReason ? '' : reason.replace(/^سبب آخر:\s*/, '');
+    $('agree').checked = false;
+    const monthIndex = S.months.indexOf(request.shiftDate.slice(0, 7));
+    if (monthIndex >= 0) S.m1 = monthIndex;
+    $('done').hidden = true;
+    $('form').hidden = false;
+    refresh();
+    $('s3').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function renderMySplits(list) {
+    const section = $('mySplitsSection');
+    const host = $('mySplitsList');
+    section.hidden = false;
+    host.innerHTML = list.length ? list.map(request => `<div class="req-item">
+      <div class="who">${escapeHtml(request.shiftType)} · ${escapeHtml(AUH.dates.formatDisplayDateWithDay(request.shiftDate))}</div>
+      <div class="what">${shiftSplits.requestPeriods(request).map(period =>
+        `${period.label} <bdi>${period.time}</bdi> · ${escapeHtml(period.name)}`).join('<br>')}</div>
+      <div class="split-actions">
+        <button type="button" data-split-edit="${escapeHtml(request.id)}">تعديل</button>
+        <button type="button" data-split-delete="${escapeHtml(request.id)}">حذف</button>
+      </div>
+    </div>`).join('') : '<p class="step-hint">ما عندك طلبات شفت مسجّلة.</p>';
+
+    host.onclick = async event => {
+      const button = event.target.closest('button');
+      if (!button || splitDeletePending) return;
+      const request = list.find(r => r.id === (button.dataset.splitEdit || button.dataset.splitDelete));
+      if (!request) return;
+      if (button.dataset.splitEdit) { beginSplitEdit(request); return; }
+      if (!window.confirm('حذف هذا الشفت من جدول المناوبات؟')) return;
+      const token = AUH.storage.get(TOKEN_KEY);
+      if (!token) { toast('سجّل الدخول أولاً.', true); return; }
+      splitDeletePending = true;
+      button.disabled = true;
+      try {
+        const result = await AUH.data.swapRequests.cancelRequest(token, request.id);
+        if (result?.state !== 'ok') { toast(result?.message || 'تعذّر حذف الشفت.', true); return; }
+        if (S.editSplitId === request.id) resetForNewRequest();
+        toast('تم حذف الشفت.');
+        loadMyRequests();
+      } catch (error) {
+        toast(error.message || 'تعذّر حذف الشفت.', true);
+      } finally {
+        splitDeletePending = false;
+        button.disabled = false;
+      }
+    };
+  }
+
   function loadMyRequests() {
     const host = $('myRequestsList');
     if (!host) return;
     const token = AUH.storage.get(TOKEN_KEY);
-    if (!token) { host.innerHTML = '<p class="step-hint">سجّل الدخول لترى طلباتك.</p>'; return; }
+    if (!token) {
+      $('mySplitsSection').hidden = true;
+      host.innerHTML = '<p class="step-hint">سجّل الدخول لترى طلباتك.</p>';
+      return;
+    }
 
     AUH.data.swapRequests.myRequests(token).then(res => {
       if (!res || res.state !== 'ok') { host.innerHTML = `<p class="step-hint">${escapeHtml((res && res.message) || 'تعذّر التحميل.')}</p>`; return; }
-      renderMyRequests(res.requests || []);
+      if (token !== AUH.storage.get(TOKEN_KEY)) return;
+      const requests = res.requests || [];
+      const mine = request => request.kind === 'شفت' && request.perspective === 'mine';
+      const splits = requests.filter(request => mine(request) && request.status === 'approved');
+      const remaining = requests.filter(request => !mine(request));
+      renderMySplits(splits);
+      renderMyRequests(remaining, splits.length + remaining.length);
     }).catch(() => { host.innerHTML = '<p class="step-hint">تعذّر التحميل — أعد تحميل الصفحة.</p>'; });
   }
 
@@ -1225,7 +1324,7 @@
   function startMyRequestsAutoRefresh() {
     clearInterval(myRequestsAutoRefreshTimer);
     myRequestsAutoRefreshTimer = setInterval(() => {
-      if (document.querySelector('.req-cancel-btn.armed')) return;
+      if (splitDeletePending || document.querySelector('.req-cancel-btn.armed')) return;
       loadMyRequests();
     }, 30000);
   }
@@ -1234,10 +1333,10 @@
 
   const MY_KIND_CLASS = { 'شيل': 'kind-shel', 'تبديل': 'kind-swap', 'شفت': 'kind-swap' };
 
-  function renderMyRequests(list) {
+  function renderMyRequests(list, count) {
     const host = $('myRequestsList');
     const countEl = $('myReqCount');
-    if (countEl) { countEl.textContent = list.length; countEl.hidden = !list.length; }
+    if (countEl) { countEl.textContent = count; countEl.hidden = !count; }
     if (disarmCancelBtns) { document.removeEventListener('click', disarmCancelBtns); disarmCancelBtns = null; }
     if (!list.length) { host.innerHTML = '<p class="step-hint">لا طلبات بعد.</p>'; return; }
 
@@ -1462,6 +1561,7 @@
       $(id).addEventListener('input', validateSend));
     $('agree').addEventListener('change', validateSend);
     $('send').addEventListener('click', send);
+    $('cancelSplitEdit').addEventListener('click', resetForNewRequest);
 
     refresh();
   }
@@ -1474,7 +1574,7 @@
    * جديد في كل مرة، رغم أنه لم يخرج فعلاً.
    */
   function resetForNewRequest() {
-    S.to = null; S.shift = null; S.back = null; S.splitDate = ''; S.splitFirst = '';
+    S.to = null; S.shift = null; S.back = null; S.splitDate = ''; S.splitFirst = ''; S.editSplitId = '';
     $('q2').value = ''; $('ab2').value = ''; $('ch2').innerHTML = '';
     $('notes').value = ''; $('phone').value = '';
     $('reason').value = ''; $('reasonOther').value = ''; $('reasonOther').hidden = true;

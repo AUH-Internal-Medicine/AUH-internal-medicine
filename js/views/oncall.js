@@ -19,9 +19,12 @@
   const splitPending = new Set();
 
   function splitAnnotation(split) {
-    const periods = shiftSplits.periods(split.first, split.second);
-    return `<span class="oncall-shift-split"><strong>شفت</strong>${periods.map(p => (
-      `<span class="oncall-split-period"><span>${p.label} <bdi>${p.time}</bdi></span><b>${escapeHtml(p.name)}</b></span>`
+    return `<span class="oncall-split-periods">${shiftSplits.periods(split.first, split.second).map(period => (
+      `<span class="oncall-split-period">
+        <span class="oncall-split-period-label">${period.label}</span>
+        <bdi class="oncall-split-time">${period.time}</bdi>
+        <strong class="oncall-split-doctor">${escapeHtml(period.name)}</strong>
+      </span>`
     )).join('')}</span>`;
   }
 
@@ -583,7 +586,14 @@
       const nameTag = n => {
         const split = splits.find(item => normAr(item.owner) === normAr(n.resAbbr));
         const owner = `<span class="oncall-name-tag">${mcn(n.name, n.phone, n.resAbbr, n.phone2)}</span>`;
-        return split ? `<span class="oncall-split-owner">${owner}${splitAnnotation(split)}</span>` : owner;
+        if (!split) return owner;
+        return `<span class="oncall-split-owner">
+          <span class="oncall-split-heading">
+            <span class="oncall-split-original"><span>صاحب المناوبة</span>${owner}</span>
+            <strong class="oncall-split-badge"><i class="fas fa-clock" aria-hidden="true"></i> شفت</strong>
+          </span>
+          ${splitAnnotation(split)}
+        </span>`;
       };
 
       const halves = isYear1 ? this.categoryMergeHalves(cn, dstr, names) : null;

@@ -310,11 +310,17 @@ tbody tr:nth-child(even){background:rgba(27,58,92,0.02)}
 .oncall-category h4{color:var(--primary);font-size:1em;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .oncall-category .cat-count{font-size:10px;font-weight:800;background:rgba(27,58,92,0.14);padding:3px 9px;border-radius:var(--radius-full);border:1px solid rgba(27,58,92,0.2)}
 .oncall-names-list{display:flex;flex-wrap:wrap;gap:6px}
-.oncall-split-owner{display:grid;gap:6px;align-items:start;min-width:min(100%,200px);max-width:100%}
-.oncall-shift-split{display:grid;gap:6px;border:1px solid var(--primary);border-radius:var(--radius);padding:8px 10px;color:var(--text);background:var(--card-bg);font-size:12px}
-.oncall-shift-split>strong{color:var(--primary);font-size:13px}
-.oncall-split-period{display:grid;gap:2px;padding-block-start:4px;border-top:1px solid var(--primary)}
-.oncall-split-period bdi{white-space:nowrap}
+.oncall-split-owner{display:grid;gap:8px;flex:1 0 100%;max-width:100%;min-width:0;box-sizing:border-box;padding:9px;border:1px solid var(--border);border-inline-start:3px solid var(--primary);border-radius:var(--radius);background:var(--card-bg)}
+.oncall-split-heading,.oncall-split-original{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.oncall-split-heading{justify-content:space-between}
+.oncall-split-original{color:var(--text-secondary);font-size:11px}
+.oncall-split-original .oncall-name-tag{font-size:12px;padding:4px 8px}
+.oncall-split-badge{display:inline-flex;align-items:center;gap:4px;color:var(--primary);font-size:12px}
+.oncall-split-periods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:6px;min-width:0}
+.oncall-split-period{display:grid;grid-template-columns:1fr;justify-items:start;align-content:start;gap:2px;min-width:0;padding:6px 8px;border:1px solid var(--border);border-radius:var(--radius);font-size:12px}
+.oncall-split-period-label,.oncall-split-time{color:var(--text-secondary);font-size:11px}
+.oncall-split-time{direction:ltr;white-space:nowrap;font-variant-numeric:tabular-nums}
+.oncall-split-doctor{color:var(--text);overflow-wrap:anywhere}
 .oncall-splits-status{font-size:12px;color:var(--text-secondary);margin-block:8px}
 
 .oncall-name-tag{background:var(--card-bg);padding:7px 12px;border-radius:var(--radius);font-size:12px;font-weight:600;color:var(--text);border:1px solid var(--border)}

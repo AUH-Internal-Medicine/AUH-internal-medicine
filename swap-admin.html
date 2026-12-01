@@ -378,14 +378,13 @@ h1{font-size:1.2em;margin:0 0 4px}
   let selectedIds = new Set(); // تحديدٌ متعدّد للقرار الجماعي — يُفرَّغ عند كل load()
 
   /**
-   * قواعدُ توازن ذكور وإناث لكل فئة. هنا: معاينةٌ فقط عند القرار اليدويّ —
-   * لا تمنع الأدمن من الاعتماد يدوياً حتى لو خالفها. **نسخةٌ موازية** من
-   * نفس الثابت في `نظام-التبديل.gs` (`BALANCE_RULES` هناك) حيث تُستعمَل
-   * فعلياً لحسم القبول التلقائي — حدِّث كلا الموضعين معاً عند أي تغيير.
+   * معاينة قواعد التوازن. تُفحص قاعدة الديال الدقيقة على الخادم عند
+   * القبول التلقائي واليدوي. حدّث BALANCE_RULES في نظام-التبديل.gs معها.
    */
   const BALANCE_RULES = [
     { cats: ['عناية قلبية', 'عناية مركز', 'عناية داخلية', 'سابع', 'رابع', 'إسعاف مركز', 'اسعاف مركز'], minM: 2, minF: 2 },
-    { cats: ['إسعاف داخلي نهاري', 'اسعاف داخلي نهاري', 'إسعاف داخلي ليلي', 'اسعاف داخلي ليلي'], minM: 5, minF: 0 }
+    { cats: ['إسعاف داخلي نهاري', 'اسعاف داخلي نهاري', 'إسعاف داخلي ليلي', 'اسعاف داخلي ليلي'], minM: 5, minF: 0 },
+    { cats: ['ديال', 'الديال'], minM: 1, minF: 1, exact: true }
   ];
   function ruleFor(cat) {
     const n = normAr(cat || '');
@@ -436,7 +435,7 @@ h1{font-size:1.2em;margin:0 0 4px}
     if (!dayRow) return null;
     const cell = (dayRow.row[colIdx] || '').trim();
     if (!cell) return [];
-    return splitNames(cell).map(raw => CTX.dataset.residents.findByNameOrAbbr(raw)).filter(Boolean);
+    return splitNames(cell).map(raw => CTX.dataset.residents.findByNameOrAbbr(raw) || { abbr: raw });
   }
 
   function countGender(list) {
@@ -451,23 +450,27 @@ h1{font-size:1.2em;margin:0 0 4px}
     const rule = ruleFor(cat);
     if (!rule || !CTX.ready) return null;
     const occ = occupantsOn(date, cat);
-    if (!occ) return { error: true, cat, date };
+    if (!occ) return { error: true, cat, date, rule };
 
     const before = countGender(occ);
-    const after = occ.filter(r => normAr(r.abbr || r.name) !== normAr(fromAbbr));
-    const toResident = CTX.dataset.residents.findByNameOrAbbr(toAbbr);
-    if (toResident && !after.some(r => normAr(r.abbr || r.name) === normAr(toResident.abbr || toResident.name))) {
-      after.push(toResident);
-    }
+    const matches = (person, abbr) => normAr(person.abbr || person.name) === normAr(abbr);
+    const fromIndex = occ.findIndex(r => matches(r, fromAbbr));
+    const after = rule.exact ? occ.filter((r, i) => i !== fromIndex) : occ.filter(r => !matches(r, fromAbbr));
+    const hasTo = after.some(r => matches(r, toAbbr));
+    if (!hasTo) after.push(CTX.dataset.residents.findByNameOrAbbr(toAbbr) || { abbr: toAbbr });
     const afterCount = countGender(after);
-    const violatesAfter = afterCount.m < rule.minM || (rule.minF > 0 && afterCount.f < rule.minF);
+    const violatesAfter = rule.exact
+      ? (fromIndex === -1 && !hasTo) || after.length !== rule.minM + rule.minF ||
+        afterCount.m !== rule.minM || afterCount.f !== rule.minF
+      : afterCount.m < rule.minM || afterCount.f < rule.minF;
     return { cat, date, rule, before, after: afterCount, violatesAfter };
   }
 
   function genderBoxHtml(g) {
     if (!g) return '';
-    if (g.error) return `<div class="gender-box"><span class="g-head">⚠ توازن ذكور وإناث (${escapeHtml(g.cat)})</span><div class="g-row">تعذّر إيجاد هذا اليوم/الفئة في الجدول الحالي.</div></div>`;
-    const need = g.rule.minF > 0 ? `حدٌّ أدنى: ${g.rule.minM} ذكور و${g.rule.minF} إناث` : `حدٌّ أدنى: ${g.rule.minM} ذكور`;
+    const need = g.rule.exact ? 'الديال: طبيب واحد وطبيبة واحدة بالضبط' :
+      g.rule.minF > 0 ? `حدٌّ أدنى: ${g.rule.minM} ذكور و${g.rule.minF} إناث` : `حدٌّ أدنى: ${g.rule.minM} ذكور`;
+    if (g.error) return `<div class="gender-box"><span class="g-head">⚠ توازن ذكور وإناث (${escapeHtml(g.cat)})</span><div class="g-row">تعذّر إيجاد هذا اليوم/الفئة في الجدول الحالي. ${need}</div></div>`;
     return `<div class="gender-box ${g.violatesAfter ? 'warn' : 'ok'}">
       <span class="g-head">${g.violatesAfter ? '⚠' : '✓'} توازن ذكور وإناث — ${escapeHtml(g.cat)} (${fmtDayDate(g.date)})</span>
       <div class="g-row"><span>الآن: ${g.before.m} ذكور، ${g.before.f} إناث</span>

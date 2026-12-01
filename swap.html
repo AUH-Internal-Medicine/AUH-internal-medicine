@@ -516,6 +516,14 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
 .split-help h3{margin:0 0 6px;font-size:1rem}
 .split-help p{margin:6px 0}
 .split-help .resp-note{margin:10px 0 0}
+.my-splits{border-bottom:1px solid var(--rule);margin-bottom:12px;padding-bottom:8px}
+.my-splits h3{font-size:14px;margin:0 0 10px}
+.my-splits .req-item{display:grid;gap:8px}
+.split-actions{display:flex;flex-wrap:wrap;gap:6px}
+.split-actions button{font:inherit;font-size:12px;padding:6px 10px;background:var(--surface);color:var(--primary-strong);border:1px solid var(--rule);border-radius:8px;cursor:pointer}
+.split-actions button[data-split-delete]{color:var(--signal)}
+#cancelSplitEdit{margin-top:8px}
+#cancelSplitEdit[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -878,7 +886,8 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
         <input type="password" id="adminPasscode" inputmode="text" autocomplete="new-password" placeholder="••••••">
       </div>
       <div style="margin-top:18px"><button type="button" class="btn wide" id="send" disabled>
-        <i class="fas fa-paper-plane"></i> إرسال الطلب<span class="btn-spinner"></span></button></div>
+        <i class="fas fa-paper-plane"></i> <span id="sendLabel">إرسال الطلب</span><span class="btn-spinner"></span></button>
+        <button type="button" class="btn btn-ghost" id="cancelSplitEdit" hidden>إلغاء التعديل</button></div>
       <p class="foot" id="requestFoot">يصل الطلب مباشرةً إلى الأدمن للاعتماد — لا تأكيد مطلوبٌ من الطبيب الآخر على الموقع، لأنك أقررت أعلاه بأخذ موافقته.</p>
     </section>
   </div>
@@ -896,6 +905,10 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
   <aside class="side-col">
     <section class="card" id="myRequestsCard">
       <div class="step-head"><div class="step-n"><i class="fas fa-list-check"></i></div><h2>طلباتي <span class="req-count" id="myReqCount" hidden></span></h2></div>
+      <section id="mySplitsSection" class="my-splits" aria-labelledby="mySplitsTitle" hidden>
+        <h3 id="mySplitsTitle">طلبات الشفت</h3>
+        <div id="mySplitsList"></div>
+      </section>
       <div id="myRequestsList"><p class="step-hint">جارٍ التحميل...</p></div>
     </section>
   </aside>
