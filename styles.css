@@ -48,6 +48,7 @@ body{font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;background:
 .header-bg-image{pointer-events:none;user-select:none}
 .loading-screen{position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background-image:linear-gradient(180deg,rgba(6,18,14,.70) 0%,rgba(6,18,14,.88) 100%),url('bg.webp');background-size:cover,cover;background-position:center,center 45%;background-repeat:no-repeat;transition:opacity .45s ease,visibility .45s ease}
 .loading-screen.hidden{opacity:0;visibility:hidden;pointer-events:none}
+.liberation-loader-title{display:none}
 @keyframes loaderBgShift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
 .loader-orb{position:relative;width:72px;height:72px;display:flex;align-items:center;justify-content:center;margin-bottom:22px}
 .loader-orb-ring{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(255,255,255,.18);border-top-color:var(--ochre);animation:loaderSpin 1.5s linear infinite}
@@ -354,6 +355,15 @@ tbody tr:nth-child(even){background:rgba(27,58,92,0.02)}
 .calendar-day:not(.empty):hover{background:var(--primary);color:white;transform:translateY(-3px);box-shadow:0 8px 16px rgba(27,58,92,0.35);z-index:2}
 .calendar-day.today{background:var(--primary);color:white;font-weight:900;box-shadow:0 0 0 3px rgba(27,58,92,0.3);border-color:transparent}
 .calendar-day.past-day{opacity:0.45}
+.calendar-anniversary-emblem {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 3px;
+  inline-size: clamp(12px, 2.4vw, 24px);
+  max-inline-size: 36%;
+  block-size: auto;
+  pointer-events: none;
+}
 .calendar-day.empty{background:transparent;cursor:default;border-color:transparent}
 .calendar-day.empty:hover{background:transparent;transform:none;box-shadow:none}
 .student-result{background:var(--card-bg);border-radius:var(--radius-lg);padding:22px;margin-top:14px;box-shadow:var(--shadow);display:none;background:var(--glass-bg);border:1px solid var(--glass-border)}
@@ -1601,4 +1611,294 @@ select.sf-input{cursor:pointer}
 }
 @media(prefers-reduced-motion:reduce){
   .sf-cal-d:hover{transform:none}
+}
+
+/* December 8, 2026 commemorative dashboard theme. */
+.liberation-anniversary-active {
+  --anniversary-green: #102e25;
+  --anniversary-ink: #f7f4eb;
+  --anniversary-gold: #d4be8b;
+  --anniversary-red: #b43c37;
+  --anniversary-flag: url('assets/anniversary/syrian-flag.svg');
+  --anniversary-emblem: url('assets/anniversary/syrian-emblem.svg');
+}
+
+.liberation-anniversary-active body {
+  --paper: #f4f0e6;
+  --surface: #fffdf7;
+  --surface-sunk: #ede9dd;
+  --ink: #182c23;
+  --ink-2: #4d6055;
+  --rule: #d9d3c1;
+  --primary: #185744;
+  --primary-strong: #114434;
+  --primary-soft: #e4eee6;
+  --signal: #a3363e;
+  --signal-soft: #f7e5e6;
+  --ochre: #76571e;
+  --ochre-soft: #f4ead5;
+  --secondary: var(--primary-strong);
+  --accent: var(--primary);
+  --danger: var(--signal);
+  --warning: var(--ochre);
+  --success: var(--primary);
+  --dark: var(--ink);
+  --white: var(--surface);
+  --gray-50: var(--surface);
+  --gray-100: var(--surface-sunk);
+  --gray-200: var(--rule);
+  --gray-500: var(--ink-2);
+  --gray-800: var(--ink);
+  --bg: var(--paper);
+  --card-bg: var(--surface);
+  --text: var(--ink);
+  --text-secondary: var(--ink-2);
+  --border: var(--rule);
+  --glass-bg: var(--surface);
+  --glass-border: var(--rule);
+  --header-gold: var(--anniversary-gold);
+  --weekend-color: var(--signal);
+  --anniversary-photo: url('assets/anniversary/day.webp');
+  background: var(--paper);
+}
+
+.liberation-anniversary-active body.dark-mode {
+  --paper: #111d18;
+  --surface: #192921;
+  --surface-sunk: #22342b;
+  --ink: #f4eee0;
+  --ink-2: #bdc9be;
+  --rule: #41544a;
+  --primary: #91c4a7;
+  --primary-strong: #b7ddc7;
+  --primary-soft: #233c30;
+  --signal: #f09799;
+  --signal-soft: #48282b;
+  --ochre: #dec28a;
+  --ochre-soft: #3d3426;
+  --anniversary-photo: url('assets/anniversary/night.webp');
+}
+
+/* Match the permanent navigation hierarchy to the masthead palette. */
+.liberation-anniversary-active body .main-nav {
+  background: var(--anniversary-green);
+  border-bottom-color: var(--anniversary-gold);
+}
+
+.liberation-anniversary-active .main-nav .nav-btn:not(.nav-hot) {
+  background: transparent;
+  color: var(--anniversary-ink);
+  border-color: #5e796c;
+}
+
+.liberation-anniversary-active .main-nav .nav-btn:not(.nav-hot):hover {
+  background: #284b3d;
+  border-color: var(--anniversary-gold);
+}
+
+.liberation-anniversary-active .main-nav .nav-btn.active:not(.nav-hot) {
+  background: var(--anniversary-gold);
+  color: var(--anniversary-green);
+  border-color: var(--anniversary-gold);
+}
+
+.liberation-anniversary-active .main-nav .nav-btn.active:not(.nav-hot) :is(i, span) {
+  color: inherit;
+}
+
+.liberation-anniversary-active .main-nav .nav-btn.nav-hot:is(.nav-hot-swap, .nav-hot-updates) {
+  background: #24483a;
+  color: var(--anniversary-ink);
+  border-color: #758d7e;
+}
+
+.liberation-anniversary-active .main-nav .nav-btn.nav-hot:is(.nav-hot-swap, .nav-hot-updates):hover {
+  background: #335b48;
+  border-color: var(--anniversary-gold);
+}
+
+.liberation-anniversary-active .main-nav .nav-btn.nav-hot:is(.nav-hot-swap, .nav-hot-updates) i {
+  color: var(--anniversary-gold);
+}
+
+.liberation-anniversary-active .main-nav .nav-btn.nav-hot:is(.nav-hot-swap, .nav-hot-updates)::after {
+  border-color: var(--anniversary-gold);
+}
+
+.liberation-anniversary-active .main-nav .nav-btn:focus-visible {
+  outline: 2px solid var(--anniversary-gold);
+  outline-offset: 2px;
+}
+
+.liberation-anniversary-active .main-content .section-header::after {
+  background: var(--anniversary-gold);
+}
+
+.liberation-anniversary-active .main-content th {
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+
+.liberation-anniversary-active .main-content tbody tr:nth-child(even) {
+  background: var(--surface-sunk);
+}
+
+.liberation-anniversary-active .main-content tbody tr:hover {
+  background: var(--primary-soft);
+}
+
+.liberation-anniversary-active .main-content :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.liberation-anniversary-active .main-header {
+  min-height: clamp(290px, 55vh, 620px);
+  padding-block: clamp(18px, 3vw, 36px);
+}
+
+@media (max-width: 700px) {
+  .liberation-anniversary-active .main-header {
+    min-height: clamp(260px, 47vh, 425px);
+  }
+}
+
+.liberation-anniversary-active .main-header .header-bg-image {
+  background: var(--anniversary-green) var(--anniversary-photo) center 41% / cover no-repeat;
+  opacity: 1;
+}
+
+.liberation-anniversary-active .main-header .header-bg-photo {
+  visibility: hidden;
+}
+
+.liberation-anniversary-active .main-header .header-bg-image::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--anniversary-flag) center / 100% 100% no-repeat;
+  opacity: .24;
+}
+
+.liberation-anniversary-active .main-header::after {
+  background: var(--anniversary-gold);
+}
+
+.liberation-anniversary {
+  background: var(--anniversary-green);
+  color: var(--anniversary-ink);
+  border-bottom: 3px solid var(--anniversary-red);
+  padding: clamp(12px, 2vw, 22px) clamp(14px, 4vw, 48px);
+}
+
+.liberation-anniversary[hidden] {
+  display: none;
+}
+
+.liberation-anniversary-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 2vw, 24px);
+  text-align: center;
+}
+
+.liberation-anniversary-heading h2 {
+  margin: 0;
+  font-size: clamp(1.15rem, 2.6vw, 2.3rem);
+  line-height: 1.45;
+  text-wrap: balance;
+  color: var(--anniversary-ink);
+}
+
+.liberation-anniversary-emblem {
+  flex: none;
+  inline-size: clamp(44px, 6vw, 76px);
+  block-size: auto;
+}
+
+.liberation-anniversary-active .loading-screen {
+  background:
+    linear-gradient(rgba(8, 20, 15, .68), rgba(8, 20, 15, .88)),
+    url('assets/anniversary/day.webp') center / cover no-repeat var(--anniversary-green);
+}
+
+.liberation-anniversary-active .loading-screen .loader-orb {
+  order: -3;
+  inline-size: clamp(88px, 17vw, 132px);
+  block-size: clamp(68px, 13vw, 104px);
+  background: var(--anniversary-emblem) center / contain no-repeat;
+  margin-block-end: 14px;
+}
+
+.liberation-anniversary-active .liberation-loader-title {
+  display: block;
+  order: -2;
+  max-inline-size: min(27ch, 100%);
+  margin-block-end: 20px;
+  color: var(--anniversary-ink);
+  font-size: clamp(1.15rem, 3.4vw, 2.1rem);
+  font-weight: 700;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+.liberation-anniversary-active .loading-screen .loader-icon,
+.liberation-anniversary-active .loading-screen .loader-orb-ring {
+  display: none;
+}
+
+.liberation-anniversary-active .loading-screen .loader-percentage {
+  color: var(--anniversary-ink);
+  font-size: 2rem;
+  letter-spacing: normal;
+}
+
+.liberation-anniversary-active .loading-screen .progress-bar {
+  background: var(--anniversary-gold);
+}
+
+.liberation-anniversary-active #oncall-tab > .section-header h2::after {
+  content: '';
+  flex: none;
+  inline-size: clamp(30px, 5vw, 52px);
+  aspect-ratio: 4 / 3;
+  background: var(--anniversary-emblem) center / contain no-repeat;
+}
+
+.liberation-anniversary-active [data-anniversary-duty] :is(.oncall-name-tag, .oncall-split-doctor)::after {
+  content: '';
+  display: inline-block;
+  inline-size: 1.65em;
+  block-size: 1.25em;
+  margin-inline-start: .4em;
+  vertical-align: middle;
+  background: var(--anniversary-emblem) center / contain no-repeat;
+}
+
+/* Date-specific styling that stays after the December 8 theme ends. */
+body {
+  --liberation-date-wash: rgba(250, 249, 246, .78);
+}
+
+body.dark-mode {
+  --liberation-date-wash: rgba(24, 28, 23, .84);
+}
+
+body :is(.monthly-calendar, .myinfo-month-calendar) .calendar-grid .calendar-day[data-date="2026-12-08"],
+#myInfoOncallsList .oncall-info-row[data-oncall-date="2026-12-08"] {
+  background:
+    linear-gradient(var(--liberation-date-wash), var(--liberation-date-wash)),
+    url('assets/anniversary/syrian-flag.svg') center / 100% 100% no-repeat var(--surface) !important;
+}
+
+body :is(.monthly-calendar, .myinfo-month-calendar) .calendar-grid .calendar-day[data-date="2026-12-08"] {
+  color: var(--ink) !important;
+  border-color: #007a3d !important;
+  opacity: 1;
+}
+
+#myInfoOncallsList .oncall-info-row[data-oncall-date="2026-12-08"] {
+  color: var(--ink);
+  border-inline-start-color: #007a3d;
 }

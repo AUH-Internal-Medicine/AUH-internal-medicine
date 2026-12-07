@@ -247,7 +247,7 @@
       const tip = [holidayName, cats.join('، ')].filter(Boolean).join(' — ');
       const datatipAttr = tip ? `data-tip="${this.escapeHtml(tip)}" title="${this.escapeHtml(tip)}"` : '';
       const holidayMark = holidayName ? `<span class="calendar-holiday-star"><i class="fas fa-star"></i></span>` : '';
-      h += `<div class="${cls}${this.myInfoFocusedOncallDate === ds ? ' selected-day' : ''}" data-date="${ds}" ${click} ${datatipAttr}>${day}${holidayMark}${dotsHtml}</div>`;
+      h += `<div class="${cls}${this.myInfoFocusedOncallDate === ds ? ' selected-day' : ''}" data-date="${ds}" ${click} ${datatipAttr}>${day}${holidayMark}${AUH.views.layout.calendarDateEmblem(ds)}${dotsHtml}</div>`;
     }
 
     h += '</div></div>';

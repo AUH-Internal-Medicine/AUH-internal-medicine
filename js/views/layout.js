@@ -29,6 +29,11 @@
     ).join('');
   }
 
+  function calendarDateEmblem(date) {
+    if (date !== '2026-12-08') return '';
+    return '<img class="calendar-anniversary-emblem" src="assets/anniversary/syrian-emblem.svg" alt="شعار الدولة السورية" width="24" height="18">';
+  }
+
   /** All tab sections. Static WIP tabs are appended at runtime by the app. */
   function buildMainContent() {
     return `<section class="tab-content active" id="residents-tab"><div class="section-header year-head"><div class="year-switch-host"></div><h2><i class="fas fa-users"></i> لائحة المقيمين <span class="count-badge" id="residentCount">0</span><span class="percentage-badge" id="joinedPercentageBadge" style="display:none;"></span></h2></div><div class="controls-row" style="margin-bottom:12px"><div class="search-box"><input type="text" id="residentSearch" placeholder="ابحث باسم أو اختصار..."><i class="fas fa-search"></i></div></div><div class="controls-row" style="margin-bottom:12px"><select class="specialty-filter" id="specialtyFilter" onchange="app.filterBySpecialty()"><option value="">جميع الاختصاصات</option></select><select class="shift-filter" id="shiftFilter" onchange="app.filterByShift()"><option value="">جميع الفروز</option></select><button class="filter-btn active-filter" id="filterJoinedBtn" onclick="app.toggleFilter()"><i class="fas fa-filter"></i> إظهار الكل</button><button class="filter-btn detached-filter-btn" id="filterDetachedBtn" onclick="app.toggleDetachedFilter()"><i class="fas fa-user-slash"></i> المنفكين 0</button></div><div class="contacts-bar"><button class="select-all-btn" onclick="app.toggleSelectAll()"><i class="fas fa-check-square"></i> تحديد الكل</button><span class="selected-count" id="selectedCount">0 محدد</span><button class="contacts-btn" id="exportContactsBtn" onclick="app.exportToContacts()" disabled><i class="fas fa-address-book"></i> تحميل إلى جهات اتصالي</button></div><div class="table-wrapper desktop-table"><table><thead><tr><th style="width:35px">ت</th><th style="width:40px"><i class="fas fa-check"></i></th><th>الاسم الثلاثي</th><th>الاختصار</th><th>الاختصاص</th><th>الهاتف</th><th>الفرز</th><th>الالتحاق</th><th>المناوبات</th><th>الحالة</th></tr></thead><tbody id="residentsBody"></tbody></table></div><div class="mobile-cards" id="residentsCards"></div></section>
@@ -46,5 +51,5 @@
   <section class="tab-content" id="complaints-tab"><div class="section-header"><h2><i class="fas fa-triangle-exclamation"></i> الشكاوي</h2></div><div class="student-result" style="display:block;"><div class="student-body"><div class="complaint-primary">اذا كانت هناك اي مشاكل إدارية يرجى التواصل<br>د. محمد عدنان طرابيشي<br>وتس 0964515974<br>تلغرام Adnan_Tarabishi@<br>وشكرا</div><hr style="margin:14px 0;border:none;border-top:1px solid var(--border);"><div class="student-header"><h3 style="margin:0 auto;text-align:center;">اذا كانت هناك اي مشاكل تقنية يرجى التواصل</h3></div><div class="info-row"><i class="fas fa-user"></i><strong>علي شايب</strong></div><div class="info-row"><i class="fab fa-whatsapp"></i> وتس 0983893299</div><div class="info-row"><i class="fab fa-telegram"></i> تلغرام @ALI15cha</div><div class="info-row" style="justify-content:center;font-weight:700;">وشكرا</div></div></div></section>`;
   }
 
-  AUH.views.layout = { buildNav, buildMainContent };
+  AUH.views.layout = { buildNav, buildMainContent, calendarDateEmblem };
 })(typeof window !== 'undefined' ? window : globalThis);
