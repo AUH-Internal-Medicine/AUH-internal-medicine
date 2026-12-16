@@ -149,6 +149,7 @@
      * ينتهي العرضُ تلقائياً بعد هذا التاريخ بصرف النظر عن أي شيءٍ آخر.
      */
     FEATURE_FIND_BANNER_UNTIL: '2026-11-19T00:00:00+03:00',
+    SHOW_SWAP_FIND: false,
 
     /**
      * The residency years the site covers. Each year is a self-contained set of
@@ -253,7 +254,7 @@
     { id: 'qa', icon: '<i class="fas fa-circle-question"></i>', label: 'Q&A' },
     // آخر ما استُحدث بالموقع — صفحةٌ منفصلة (`updates.html`) بنفس نمط `swap`
     // أعلاه، لكن آخر زرٍّ في الشريط عمداً، بلونٍ مميَّزٍ خاصٍّ بها.
-    { id: 'updates', href: 'updates.html', icon: '<i class="fas fa-bell"></i>', label: 'آخر التحديثات', highlight: 'updates' }
+    { id: 'updates', href: 'updates.html', icon: '<i class="fas fa-bell"></i>', label: 'آخر التحديثات', highlight: 'updates', hidden: true }
   ];
 
   AUH.config = CONFIG;

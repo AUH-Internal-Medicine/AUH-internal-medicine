@@ -310,7 +310,19 @@
       onPick(r);
     };
 
-    input.addEventListener('input', () => { onPick(null); render(input.value); });
+    input.addEventListener('input', () => {
+      const name = normAr(input.value.trim());
+      const exact = inputId === 'q2' && S.shift && name
+        ? S.roster.filter(doc => normAr(doc.name) === name) : [];
+      if (exact.length === 1) {
+        input.value = exact[0].name;
+        close();
+        onPick(exact[0]);
+        return;
+      }
+      onPick(null);
+      render(input.value);
+    });
     input.addEventListener('focus', () => { if (input.value.trim()) render(input.value); });
     input.addEventListener('keydown', e => {
       if (!list.classList.contains('open')) return;
@@ -325,9 +337,9 @@
         choose(active < 0 ? 0 : active);
       } else if (e.key === 'Escape') close();
     });
-    list.addEventListener('mousedown', e => {
+    list.addEventListener('click', e => {
       const opt = e.target.closest('.combo-opt');
-      if (opt) { e.preventDefault(); choose(+opt.dataset.i); }
+      if (opt) choose(+opt.dataset.i);
     });
     document.addEventListener('click', e => { if (!input.closest('.combo').contains(e.target)) close(); });
   }
@@ -470,6 +482,7 @@
       return `<div class="cand" data-key="${escapeHtml(keyOf(x.doc))}" tabindex="0">` +
         `<span class="cn">${escapeHtml(x.doc.name)}</span>` +
         `<span class="cm"><span class="num">${x.monthCount}</span> مناوبة هذا الشهر</span>${opts}` +
+        '<button type="button" class="cand-calendar"><i class="fas fa-calendar-days" aria-hidden="true"></i> عرض رزنامته</button>' +
         (tags ? `<span class="ctags">${tags}</span>` : '') +
         (phones.length
           ? `<span class="cand-phones">${phones.map(phoneRow).join('')}</span>`
@@ -503,23 +516,48 @@
       renderEligible();
     });
 
-    const choose = el => {
-      const doc = S.roster.find(r => keyOf(r) === el.dataset.key);
-      if (!doc) return;
-      S.to = doc; S.back = null;
-      $('q2').value = doc.name;
-      chosenBox($('ch2'), doc, () => { $('q2').value = ''; S.to = null; refresh(); });
-      const idx = S.months.indexOf(S.shift.date.slice(0, 7));
-      if (idx >= 0) S.m2 = idx;
-      refresh();
-      $('s5').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    };
+    const byKey = new Map(list.slice(0, shown).map(candidate => [keyOf(candidate.doc), candidate]));
     host.querySelectorAll('.cand').forEach(el => {
-      el.addEventListener('click', () => choose(el));
+      const candidate = byKey.get(el.dataset.key);
+      const previewButton = el.querySelector('.cand-calendar');
+      previewButton.addEventListener('click', e => {
+        e.stopPropagation();
+        openCandidateCalendar(candidate);
+      });
+      el.addEventListener('click', () => chooseRecipient(candidate.doc));
       el.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(el); }
+        if (e.target === el && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          chooseRecipient(candidate.doc);
+        }
       });
     });
+  }
+
+  function chooseRecipient(doc) {
+    if (doc && S.from && keyOf(doc) === keyOf(S.from)) {
+      toast('لا يمكن اختيار نفس الطبيب في الطرفين', true);
+      $('q2').value = '';
+      doc = null;
+    } else if (doc && !isSplit() && !doc.joined) {
+      toast(`${doc.name}: ${doc.status || 'غير ملتحق'} — لا يمكن إسناد مناوبة له`, true);
+      $('q2').value = '';
+      doc = null;
+    }
+    S.to = doc;
+    S.back = null;
+    S.splitFirst = '';
+    if (doc) $('q2').value = doc.name;
+    if (doc && S.shift) {
+      const month = S.months.indexOf(S.shift.date.slice(0, 7));
+      if (month >= 0) S.m2 = month;
+    }
+    chosenBox($('ch2'), doc, () => { $('q2').value = ''; chooseRecipient(null); });
+    refresh();
+    if (doc && S.shift && !isSplit()) {
+      const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      $('s5').scrollIntoView({ behavior, block: 'start' });
+    }
   }
 
   /* -------------------------------------------------------------- calendars */
@@ -772,7 +810,7 @@
     const [y, m] = month.split('-').map(Number);
     $('cal2t').textContent = `${AR_MONTHS[m - 1]} ${y}`;
     if (S.kind === 'تبديل') renderSwapPicker(host, y, m, month);
-    else renderBeforeAfter(host, y, m, month);
+    else renderBeforeAfter(host, month);
   }
 
   /** The month grid. `mode` decides how each day is judged and painted. */
@@ -850,27 +888,69 @@
         : 'لا توجد مناوبة لديه تناسب جدولك في هذا الشهر — جرّب شهراً آخر بالأسهم أعلاه.'}</div>`;
   }
 
-  function renderBeforeAfter(host, y, m, month) {
-    const before = dutiesOf(S.to);
-    const after = dutiesAfter(S.to, S.shift, null);
-    const takes = S.shift.date.startsWith(month);
+  function calendarComparison(doc, shift, back, month) {
+    const [y, m] = month.split('-').map(Number);
+    const before = dutiesOf(doc);
+    const after = dutiesAfter(doc, shift, back);
     const count = l => l.filter(d => d.date.startsWith(month)).length;
 
-    const plain = monthGrid(y, m, month, before, { cell: () => ({}) });
+    const plain = monthGrid(y, m, month, before, {
+      cell: iso => iso === back?.date ? { cls: 'removed', badge: 'تنتقل إليك' } : {}
+    });
     const marked = monthGrid(y, m, month, after, {
-      cell: iso => (iso === S.shift.date ? { cls: 'added', badge: 'مناوبتك' } : {})
+      cell: iso => iso === shift.date ? { cls: 'added', badge: 'مناوبتك' } : {}
     });
 
-    host.innerHTML =
-      `<div class="picker-head"><div class="pk-who"><i class="fas fa-user-doctor"></i> ` +
-      `رزنامة <b>${escapeHtml(S.to.name)}</b> قبل الشيل وبعده</div></div>` +
-      '<div class="ba">' +
+    return '<div class="ba">' +
       `<div class="ba-side"><div class="ba-h"><span class="ba-t">قبل</span>` +
       `<span class="ba-n"><span class="num">${count(before)}</span> مناوبة</span></div>${plain}</div>` +
       `<div class="ba-side"><div class="ba-h"><span class="ba-t after">بعد</span>` +
       `<span class="ba-n"><span class="num">${count(after)}</span> مناوبة</span></div>${marked}` +
-      `<div class="ba-note">${takes ? 'مناوبتك مضافة بالأخضر' : 'المناوبة المضافة في شهر آخر'}</div></div>` +
+      `<div class="ba-note">${shift.date.startsWith(month) ? 'مناوبتك مضافة بالأخضر' : 'المناوبة المضافة في شهر آخر'}</div></div>` +
       '</div>';
+  }
+
+  function renderBeforeAfter(host, month) {
+    host.innerHTML =
+      `<div class="picker-head"><div class="pk-who"><i class="fas fa-user-doctor"></i> ` +
+      `رزنامة <b>${escapeHtml(S.to.name)}</b> قبل الشيل وبعده</div></div>` +
+      calendarComparison(S.to, S.shift, null, month);
+  }
+
+  let candidateCalendar = null;
+
+  function openCandidateCalendar({ doc, options }) {
+    const shift = S.shift;
+    const choices = options || [];
+    const months = [...new Set([shift, ...choices].map(duty => duty.date.slice(0, 7)).concat(S.months))].sort();
+    const firstDate = choices[0]?.date || shift.date;
+    candidateCalendar = { doc, shift, choices, months, monthIndex: months.indexOf(firstDate.slice(0, 7)) };
+    $('candidateCalendarTitle').textContent = 'رزنامة ' + doc.name;
+    $('candidateCalendarChoices').hidden = !choices.length;
+    $('candidateCalendarCount').textContent = `خيارات التبديل المتاحة: ${choices.length}`;
+    $('candidateCalendarOption').replaceChildren(...choices.map((duty, index) =>
+      new Option(`${AUH.dates.formatDisplayDateWithDay(duty.date)} — ${duty.cat}`, index)));
+    renderCandidateCalendar();
+    $('candidateCalendar').showModal();
+  }
+
+  function renderCandidateCalendar() {
+    if (!candidateCalendar) return;
+    const { doc, shift, choices, months, monthIndex } = candidateCalendar;
+    const month = months[monthIndex];
+    const [year, number] = month.split('-').map(Number);
+    $('candidateCalendarMonth').textContent = `${AR_MONTHS[number - 1]} ${year}`;
+    $('candidateCalendarPrev').disabled = monthIndex === 0;
+    $('candidateCalendarNext').disabled = monthIndex === months.length - 1;
+    const back = choices[Number($('candidateCalendarOption').value)] || null;
+    $('candidateCalendarBody').innerHTML = calendarComparison(doc, shift, back, month);
+  }
+
+  function stepCandidateCalendar(delta) {
+    if (!candidateCalendar) return;
+    const { monthIndex, months } = candidateCalendar;
+    candidateCalendar.monthIndex = Math.min(months.length - 1, Math.max(0, monthIndex + delta));
+    renderCandidateCalendar();
   }
 
   /* ---------------------------------------------------------- save as image */
@@ -1458,20 +1538,7 @@
       refresh();
     });
 
-    combo('q2', 'l2', doc => {
-      if (doc && S.from && keyOf(doc) === keyOf(S.from)) {
-        toast('لا يمكن اختيار نفس الطبيب في الطرفين', true);
-        $('q2').value = ''; S.to = null; refresh(); return;
-      }
-      if (doc && !isSplit() && !doc.joined) {
-        toast(`${doc.name}: ${doc.status || 'غير ملتحق'} — لا يمكن إسناد مناوبة له`, true);
-        $('q2').value = ''; S.to = null; refresh(); return;
-      }
-      S.to = doc; S.back = null; S.splitFirst = '';
-      if (doc && S.shift) { const i = S.months.indexOf(S.shift.date.slice(0, 7)); if (i >= 0) S.m2 = i; }
-      chosenBox($('ch2'), doc, () => { $('q2').value = ''; S.to = null; refresh(); });
-      refresh();
-    });
+    combo('q2', 'l2', chooseRecipient);
 
     $('kind').addEventListener('click', e => {
       const b = e.target.closest('button[data-kind]');
@@ -1538,6 +1605,15 @@
     $('imgClose').addEventListener('click', closeImage);
     $('imgModal').addEventListener('click', e => { if (e.target.id === 'imgModal') closeImage(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('imgModal').hidden) closeImage(); });
+    $('candidateCalendar').addEventListener('close', () => { candidateCalendar = null; });
+    $('candidateCalendarPrev').addEventListener('click', () => stepCandidateCalendar(-1));
+    $('candidateCalendarNext').addEventListener('click', () => stepCandidateCalendar(1));
+    $('candidateCalendarOption').addEventListener('change', e => {
+      const duty = candidateCalendar?.choices[Number(e.target.value)];
+      if (!duty) return;
+      candidateCalendar.monthIndex = candidateCalendar.months.indexOf(duty.date.slice(0, 7));
+      renderCandidateCalendar();
+    });
 
     $('cal2').addEventListener('click', e => {
       const cell = e.target.closest('.day[data-date]');

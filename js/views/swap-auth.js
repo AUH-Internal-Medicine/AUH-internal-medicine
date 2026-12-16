@@ -43,7 +43,7 @@
     // زرّ «البحث عن بديل» في الرأس — موجودٌ في swap.html فقط (لا داعي له في
     // swap-find.html نفسها)، فيُفحَص وجوده أولاً. يظهر بعد الدخول مباشرةً.
     const findCta = el('heroFindCta');
-    if (findCta && identity) findCta.hidden = false;
+    if (findCta && identity) findCta.hidden = AUH.config.SHOW_SWAP_FIND !== true;
     // صاحبُ طلب التبديل = صاحبُ الحساب دائماً — راجع swap.js لِمَ هذا مقفل.
     // نفس البوّابة والمنطق يُعاد استخدامهما حرفياً في swap-find.html (واجهة
     // «البحث عن بديل») — فقط أحد الكائنين الآتيين موجودٌ فعلياً بحسب الصفحة.
@@ -86,11 +86,10 @@
         .map(r => `<option value="${escapeHtml(r.name)}">${escapeHtml(r.abbr)}</option>`)
         .join('');
     }
-    // تسجيل الدخول يقبل الاسم الكامل أو الاختصار كليهما — فكلاهما خيارٌ هنا.
     const loginList = el('loginNameOptions');
     if (loginList) {
       loginList.innerHTML = residentsList
-        .map(r => `<option value="${escapeHtml(r.name)}">${escapeHtml(r.abbr)}</option><option value="${escapeHtml(r.abbr)}">${escapeHtml(r.name)}</option>`)
+        .map(r => `<option value="${escapeHtml(r.abbr)}">${escapeHtml(r.name)}</option>`)
         .join('');
     }
   }
@@ -99,23 +98,6 @@
     const n = normAr((typed || '').trim());
     if (!n) return null;
     return residentsList.find(r => normAr(r.name) === n) || null;
-  }
-
-  /**
-   * تسجيل الدخول يرسل الاختصارَ دائماً، بصرف النظر عمّا كتبه المستخدم أو
-   * اختاره من القائمة المنسدلة (اسمٌ كاملٌ أو اختصار) — فلا حاجة لدعم
-   * مطابقة الاسم في الخادم (`نظام-التبديل.gs`)، ويعمل الحلّ فوراً دون أي
-   * إعادة نشرٍ هناك. مطابقةٌ تامّة فقط (بعد `normAr`)؛ إن لم تتطابق، يُرسَل
-   * ما كُتب كما هو فيحاول الخادم مطابقته بنفسه (اختصار أو إيميل).
-   */
-  function resolveLoginIdentifier(typed) {
-    const n = normAr((typed || '').trim());
-    if (!n) return typed;
-    const byAbbr = residentsList.find(r => normAr(r.abbr) === n);
-    if (byAbbr) return byAbbr.abbr;
-    const byName = residentsList.find(r => normAr(r.name) === n);
-    if (byName) return byName.abbr;
-    return typed;
   }
 
   /* ─────────────────────────────── تبويبا الدخول/التسجيل ─────────────────────────────── */
@@ -130,11 +112,11 @@
   /* ────────────────────────────────── تسجيل الدخول ────────────────────────────────── */
 
   function doLogin() {
-    const typed = el('loginAbbr').value.trim();
-    const abbr = resolveLoginIdentifier(typed);
+    const abbr = el('loginAbbr').value.trim();
     const password = el('loginPassword').value;
     setGateError('login', '');
-    if (!abbr || !password) { setGateError('login', 'أدخل اسمك/اختصارك وكلمة السرّ.'); return; }
+    el('loginResetSuccess').hidden = true;
+    if (!abbr || !password) { setGateError('login', 'أدخل اختصارك وكلمة السرّ.'); return; }
 
     setBusy('login', true);
     AUH.data.accounts.login(abbr, password)
@@ -181,7 +163,8 @@
       e.preventDefault();
       if (sendButton.disabled || resetButton.disabled) return;
       const account = { identifier: identifier.value.trim(), email: email.value.trim() };
-      if (!account.identifier) { status.textContent = 'اكتب اسمك أو اختصارك.'; return; }
+      if (!account.identifier) { status.textContent = 'اكتب اختصارك.'; return; }
+      el('loginResetSuccess').hidden = true;
       sendButton.disabled = identifier.readOnly = email.readOnly = true;
       status.textContent = 'جارٍ طلب رمز الاستعادة…';
       try {
@@ -213,9 +196,16 @@
         el('loginAbbr').value = requested.identifier;
         el('loginPassword').value = '';
         requested = null;
+        send.reset();
         reset.reset();
         reset.hidden = true;
-        status.textContent = 'تم تغيير كلمة السرّ. سجّل الدخول بكلمة السرّ الجديدة.';
+        status.textContent = '';
+        details.open = false;
+        switchAuthTab('login');
+        setGateError('login', '');
+        const success = el('loginResetSuccess');
+        success.textContent = 'تم تغيير كلمة السرّ بنجاح. سجّل الدخول بكلمة السرّ الجديدة.';
+        success.hidden = false;
         el('loginPassword').focus();
       } catch (err) {
         status.textContent = err.message || 'تعذّر تغيير كلمة السرّ.';
@@ -370,6 +360,7 @@
    * زرّ الإغلاق يُسكِته لمن أغلقه فقط، ولا يُمدِّد النافذة العامّة.
    */
   function initFeatureBanner() {
+    if (AUH.config.SHOW_SWAP_FIND !== true) return;
     const banner = el('featureBanner');
     if (!banner) return;
     const until = (AUH.config && AUH.config.FEATURE_FIND_BANNER_UNTIL) || '';
