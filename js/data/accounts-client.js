@@ -72,6 +72,22 @@
     return client.postAndPoll('changePassword', { token: token, oldPassword: oldPassword, newPassword: newPassword }, QUICK);
   }
 
+  function startPasswordReset(identifier, email) {
+    return client.postAndPoll('startPasswordReset', { identifier, email }, HEAVY);
+  }
+
+  function completePasswordReset(identifier, email, code, password) {
+    return client.postAndPoll('completePasswordReset', { identifier, email, code, password }, HEAVY);
+  }
+
+  function adminResetPassword(passcode, abbr, password) {
+    return client.postAndPoll('adminResetPassword', { passcode, abbr, password }, HEAVY);
+  }
+
+  function adminSetRestriction(passcode, abbr, kind, mode, days) {
+    return client.postAndPoll('adminSetRestriction', { passcode, abbr, kind, mode, days }, QUICK);
+  }
+
   /**
    * تسجيلٌ يدويٌّ من الأدمن — لا جلسةَ للمقيم من هذا الإجراء، فقط إنشاء
    * الحساب؛ يسجّل المقيم دخوله بكلمة السرّ التي أعطاه إياها الأدمن.
@@ -83,6 +99,7 @@
 
   AUH.data.accounts = {
     configured, endpoint, startRegister, completeRegister, login, validateSession, logout,
-    changePassword, adminListAccounts, adminCreateAccount
+    changePassword, startPasswordReset, completePasswordReset, adminListAccounts,
+    adminCreateAccount, adminResetPassword, adminSetRestriction
   };
 })(typeof window !== 'undefined' ? window : globalThis);

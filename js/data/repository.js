@@ -55,7 +55,7 @@
    * parallel sheet reads instead of the slowest of 3. `parseAll` already
    * falls back to an empty model for any dataset key not in `tables` (the
    * same path a failed fetch takes), so omitting a source here is safe.
-   * @param {{only?: string[]}} [opts]
+   * @param {{only?: string[], onProgress?: (completed: number, total: number) => void}} [opts]
    * @returns {{tables:Object, ok:string[], failed:string[], source:string}}
    *          A failed source is simply absent from `tables` — the caller keeps
    *          whatever it already had for it.
@@ -65,13 +65,23 @@
     const { primary, fallback } = clientFor();
     const only = opts && opts.only;
     const sources = only ? SOURCES.filter(s => only.includes(s.schemaKey)) : SOURCES;
+    const onProgress = opts && opts.onProgress;
+    let completed = 0;
 
     const results = await Promise.all(
       sources.map(async s => {
-        const source = schema[s.schemaKey];
-        let table = await primary.fetchSource(source);
-        if (!table && fallback) table = await fallback.fetchSource(source);
-        return table;
+        try {
+          const source = schema[s.schemaKey];
+          let table = await primary.fetchSource(source);
+          if (!table && fallback) table = await fallback.fetchSource(source);
+          return table;
+        } catch (error) {
+          log.warn('repository', `${s.schemaKey}: ${error?.message || String(error)}`);
+          return null;
+        } finally {
+          completed += 1;
+          if (onProgress) onProgress(completed, sources.length);
+        }
       })
     );
 
@@ -188,7 +198,7 @@
       if (Date.now() - payload.timestamp > AUH.config.cacheTtlMs) return null;
       // An empty payload would render an empty site instantly and hide the real
       // problem, so it is treated as no cache at all.
-      return hasUsefulData(payload.sources) ? payload.sources : null;
+      return hasUsefulData(payload.sources) ? payload : null;
     } catch (e) {
       return null;
     }

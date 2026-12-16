@@ -222,7 +222,7 @@
    */
   renderOncallRawTable() {
     const wrap = document.getElementById('oncallRawTableWrap');
-    if (!wrap) return;
+    if (!wrap || wrap.style.display !== 'block') return;
 
     const showY1 = this.oncallYearFilter === 'y1' || this.oncallYearFilter === 'y1y2';
     const showY2 = this.oncallYearFilter === 'y2' || this.oncallYearFilter === 'y1y2';
@@ -246,8 +246,8 @@
     const wrap = document.getElementById('oncallRawTableWrap');
     if (!wrap) return;
     if (wrap.style.display === 'none' || !wrap.style.display) {
-      this.renderOncallRawTable();
       wrap.style.display = 'block';
+      this.renderOncallRawTable();
       wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else {
       wrap.style.display = 'none';

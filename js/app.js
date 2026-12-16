@@ -102,6 +102,9 @@
       // HTML on a timer and made every click feel slow.
       this._dirtyTabs = new Set();
       this._dataSignature = '';
+      this._dataUpdatedAt = 0;
+      this._cacheSavedAt = 0;
+      this._fetchInFlight = null;
       this._hasNewData = false;
 
       /* --- internals -------------------------------------------------------- */
@@ -158,8 +161,6 @@
 
       // Keeps the date badge correct if the page stays open past midnight.
       setInterval(() => this.updateDateBadge(), 60 * 1000);
-
-      this.checkForAppUpdate();
     }
 
     /** The two "work in progress" tabs have no data and are created here. */
@@ -209,7 +210,7 @@
       };
 
       this.activateTab = activateTab;
-      this.activeTab = AUH.storage.get('activeTab') || 'residents';
+      this.activeTab = 'residents';
 
       // [data-tab] يستثني روابطَ الصفحات المستقلّة (`<a href>` بلا data-tab،
       // مثل زرّ التبديل) — لولاه لمرّ `tabId` بقيمة undefined فيُخزَّن
@@ -217,7 +218,10 @@
       document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.addEventListener('click', () => activateTab(b.dataset.tab, true)));
 
       const stored = AUH.storage.get('activeTab');
-      if (stored) activateTab(stored, false);
+      if (stored) {
+        const tab = document.getElementById(stored + '-tab') ? stored : 'residents';
+        activateTab(tab, false);
+      }
 
       /*
        * `#<tab-id>` في الرابط يَفتح تبويبَه مباشرةً، ويَعلو على آخرِ تبويبٍ
@@ -250,18 +254,12 @@
       this.activeTab = tabId;
 
       /*
-       * تبويبان يُرسمان في كلِّ فتحٍ بلا انتظارِ «اتّساخ»:
-       *
-       * «أدوية إسعافية» — محتواها تاريخُ اليوم ومناوبو اليوم، فمنطقُ «هل
-       * اتّسخ التبويب؟» لا ينطبق عليه؛ ولأنه لم يكن في مجموعة الاتّساخ
-       * أصلاً كان لا يظهر شيءٌ عند أوّل ضغطة.
-       *
        * «استبيان شهر ١٢» — حالتُه في الذاكرة لا في البيانات (بوّابةُ الدخول،
        * ثم النموذجُ، ثم التأكيد)، فلا شيءَ يُوسّخه من طبقة البيانات. ودالّةُ
        * رسمِه تَحمي نفسَها ببصمةٍ داخلية فلا تُعيد بناءَ النموذجِ على مَن
        * يكتب فيه.
        */
-      const ALWAYS_FRESH = ['emergencymeds', 'survey12'];
+      const ALWAYS_FRESH = ['survey12'];
       if (!opts.force && ALWAYS_FRESH.indexOf(tabId) < 0 && !this._dirtyTabs.has(tabId)) return;
       this._dirtyTabs.delete(tabId);
 
@@ -292,9 +290,6 @@
           break;
         case 'links':
           this.renderLinks();
-          break;
-        case 'emergencymeds':
-          if (AUH.views.emergMeds) AUH.views.emergMeds.render();
           break;
         case 'survey12':
           if (AUH.views.surveyForm) AUH.views.surveyForm.render();
@@ -371,21 +366,25 @@
     async loadData() {
       const cached = repository.readCache();
       if (cached) {
-        this.rawTables = cached;
-        this.applyDataset(repository.parseAll(cached));
+        this.rawTables = cached.sources;
+        this._dataSignature = repository.tablesSignature(this.rawTables);
+        this._dataUpdatedAt = this._cacheSavedAt = cached.timestamp;
+        this.applyDataset(repository.parseAll(this.rawTables));
+        this.updateProgress(100, 'تم عرض النسخة المحفوظة');
         this.finishFirstPaint();
         this.loadFresh(true);
         return;
       }
 
-      this.updateProgress(15, 'جاري جلب البيانات...');
-      await this.loadFresh(false);
-      // The loading screen is always dismissed, even on a failed first load —
-      // an empty page with a clear error beats an endless spinner.
-      this.finishFirstPaint();
+      this.updateProgress(0, 'جاري الاتصال بجداول البيانات…');
+      try {
+        await this.loadFresh(false);
+      } finally {
+        this.finishFirstPaint();
+      }
     }
 
-    /** Show the data as soon as it is ready while the header image loads independently. */
+    /** Mark the first data load complete while images load independently. */
     finishFirstPaint() {
       if (this._dataReady) return;
       this._dataReady = true;
@@ -399,7 +398,18 @@
     async loadFresh(silent, options) {
       const opts = options || {};
       try {
-        const result = await repository.fetchAll();
+        if (!this._fetchInFlight) {
+          const onProgress = silent ? undefined : (completed, total) => {
+            // Rendering the dashboard is the final step after all source checks.
+            const percent = Math.floor(completed * 100 / (total + 1));
+            const message = completed === total
+              ? 'جاري تجهيز لوحة المقيمين…'
+              : `فحص مصادر البيانات: ${completed} من ${total}`;
+            this.updateProgress(percent, message);
+          };
+          this._fetchInFlight = repository.fetchAll({ onProgress }).finally(() => { this._fetchInFlight = null; });
+        }
+        const result = await this._fetchInFlight;
 
         // Keep the previous table for any source that failed this round, so one
         // flaky request cannot blank out a whole tab.
@@ -408,6 +418,7 @@
         });
 
         this.lastFetch = result;
+        if (result.ok.length) this._dataUpdatedAt = Date.now();
         this.reportLoadResult(result);
 
         const signature = repository.tablesSignature(this.rawTables);
@@ -418,6 +429,10 @@
         // entirely. A background refresh that brings identical data must cost
         // nothing and must not move anything on screen.
         if (!changed && !opts.force) {
+          if (!result.failed.length && Date.now() - this._cacheSavedAt >= AUH.config.cacheTtlMs / 2) {
+            repository.writeCache(this.rawTables);
+            this._cacheSavedAt = Date.now();
+          }
           this.updateTime();
           if (!silent) this.updateProgress(100, 'تم التحميل');
           return result;
@@ -425,19 +440,25 @@
 
         this._dataSignature = signature;
 
-        if (!silent) this.updateProgress(60, 'جاري عرض البيانات...');
-
         this.applyDataset(repository.parseAll(this.rawTables), {
           // A background refresh must not scroll the reader away from what they
           // were looking at.
           preserveScroll: !!silent
         });
-        repository.writeCache(this.rawTables);
+        if (result.ok.length) {
+          repository.writeCache(this.rawTables);
+          this._cacheSavedAt = Date.now();
+        }
 
         if (changed && !isFirstLoad && silent && !opts.force) this.markNewData();
         if (opts.force) this.clearNewData();
 
-        if (!silent) this.updateProgress(100, result.failed.length && !this.res.length ? 'تعذر تحميل البيانات' : 'تم التحميل');
+        if (!silent) {
+          const message = result.failed.length === repository.SOURCES.length
+            ? 'تعذّر تحميل البيانات'
+            : result.failed.length ? 'تم العرض مع تعذّر تحميل بعض المصادر' : 'تم التحميل';
+          this.updateProgress(100, message);
+        }
         this.updateTime();
         return result;
       } catch (e) {
@@ -683,6 +704,7 @@
 
     applyDataset(dataset, options) {
       const opts = options || {};
+      const selectedYear = this.dataset ? this.yearForTab(this.activeTab) : AUH.config.defaultYear || 1;
       this.dataset = dataset;
 
       this.residentsModel = dataset.residents;
@@ -694,9 +716,8 @@
 
       // Flat aliases used throughout the views — pointed at the active year.
       this.buildYearBundles(dataset);
-      // الافتراضي دائماً السنة الأولى، ولكل واجهة اختيارها بعد ذلك.
-      this._tabYears = {};
-      this.applyYear(AUH.config.defaultYear || 1, { silent: true });
+      // Keep the current tab's year when background data arrives.
+      this.applyYear(selectedYear, { silent: true });
 
       // The second-year schedule stays available under its own alias: the
       // calendar shows both years side by side on the same day.
@@ -816,8 +837,8 @@
     /** e.g. "Last update 7:44 PM". Leaves the red "new data" state alone. */
     updateTime() {
       const el = document.getElementById('lastUpdateTime');
-      if (!el || this._hasNewData) return;
-      const time = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+      if (!el || this._hasNewData || !this._dataUpdatedAt) return;
+      const time = new Date(this._dataUpdatedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
       el.setAttribute('dir', 'ltr');
       el.title = 'Tap to refresh now';
       el.innerHTML = `<i class="fas fa-rotate"></i> Last update ${time}`;
@@ -862,7 +883,10 @@
       const bar = document.getElementById('progressBar');
       const label = document.getElementById('loaderPercentage');
       const subtitle = document.getElementById('loaderSubtitle');
-      if (bar) bar.style.width = percent + '%';
+      if (bar) {
+        bar.style.width = percent + '%';
+        bar.parentElement.setAttribute('aria-valuenow', String(percent));
+      }
       if (label) label.textContent = percent + '%';
       if (text && subtitle) subtitle.textContent = text;
     }

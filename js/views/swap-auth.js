@@ -154,6 +154,77 @@
     global.location.reload();
   }
 
+  function wirePasswordRecovery() {
+    const details = el('passwordRecovery');
+    const send = el('recoverySendForm');
+    const reset = el('recoveryResetForm');
+    const status = el('recoveryStatus');
+    const identifier = el('recoveryIdentifier');
+    const email = el('recoveryEmail');
+    const codeField = el('recoveryCode');
+    const sendButton = el('recoverySendBtn');
+    const resetButton = el('recoveryResetBtn');
+    let requested = null;
+
+    details.addEventListener('toggle', () => {
+      if (details.open && !identifier.value) identifier.value = el('loginAbbr').value.trim();
+    });
+
+    for (const field of [identifier, email]) field.addEventListener('input', () => {
+      requested = null;
+      reset.reset();
+      reset.hidden = true;
+      status.textContent = '';
+    });
+
+    send.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (sendButton.disabled || resetButton.disabled) return;
+      const account = { identifier: identifier.value.trim(), email: email.value.trim() };
+      if (!account.identifier) { status.textContent = 'اكتب اسمك أو اختصارك.'; return; }
+      sendButton.disabled = identifier.readOnly = email.readOnly = true;
+      status.textContent = 'جارٍ طلب رمز الاستعادة…';
+      try {
+        const res = await AUH.data.accounts.startPasswordReset(account.identifier, account.email);
+        if (res.state !== 'ok') throw new Error(res.message || 'تعذّر طلب الرمز.');
+        requested = account;
+        reset.hidden = false;
+        codeField.value = '';
+        status.textContent = 'إذا طابقت البيانات حسابك فسيصلك رمز صالح لعشر دقائق. إذا لم يكن لحسابك بريد مسجّل، تواصل مع الأدمن.';
+        if (details.open) codeField.focus();
+      } catch (err) {
+        status.textContent = err.message || 'تعذّر طلب الرمز.';
+      } finally {
+        sendButton.disabled = identifier.readOnly = email.readOnly = false;
+      }
+    });
+
+    reset.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!requested || sendButton.disabled || resetButton.disabled) return;
+      const digits = '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹';
+      const code = codeField.value.trim().replace(/[٠-٩۰-۹]/g, c => String(digits.indexOf(c) % 10));
+      if (!/^\d{8}$/.test(code)) { status.textContent = 'أدخل الرمز المكوّن من ثمانية أرقام.'; return; }
+      sendButton.disabled = resetButton.disabled = identifier.readOnly = email.readOnly = true;
+      try {
+        const res = await AUH.data.accounts.completePasswordReset(
+          requested.identifier, requested.email, code, el('recoveryPassword').value);
+        if (res.state !== 'ok') throw new Error(res.message || 'تعذّر تغيير كلمة السرّ.');
+        el('loginAbbr').value = requested.identifier;
+        el('loginPassword').value = '';
+        requested = null;
+        reset.reset();
+        reset.hidden = true;
+        status.textContent = 'تم تغيير كلمة السرّ. سجّل الدخول بكلمة السرّ الجديدة.';
+        el('loginPassword').focus();
+      } catch (err) {
+        status.textContent = err.message || 'تعذّر تغيير كلمة السرّ.';
+      } finally {
+        sendButton.disabled = resetButton.disabled = identifier.readOnly = email.readOnly = false;
+      }
+    });
+  }
+
   /* ──────────────────────────────── تغيير كلمة السرّ ──────────────────────────────── */
 
   function setChangePassError(msg) {
@@ -275,6 +346,7 @@
     el('authTabRegister').onclick = () => switchAuthTab('register');
     el('loginBtn').onclick = doLogin;
     el('loginPassword').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+    wirePasswordRecovery();
     el('registerOtpBtn').onclick = registerStep1;
     el('registerFinishBtn').onclick = registerStep2;
     el('registerBackBtn').onclick = () => { el('registerStep1').hidden = false; el('registerStep2').hidden = true; };

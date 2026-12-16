@@ -524,6 +524,11 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
 .split-actions button[data-split-delete]{color:var(--signal)}
 #cancelSplitEdit{margin-top:8px}
 #cancelSplitEdit[hidden]{display:none}
+#passwordRecovery{margin-block-start:1rem;text-align:start}
+#passwordRecovery summary{cursor:pointer;color:var(--primary-strong);font-weight:700;padding-block:.55rem}
+#passwordRecovery form{margin-block:.65rem}
+#passwordRecovery input[type=email]{width:100%;height:44px;padding:0 13px;border:1px solid var(--rule);border-radius:var(--radius);background:var(--surface-sunk);color:var(--ink);font:inherit}
+#recoveryStatus{min-height:1.5em;color:var(--ink-2)}
 </style>
 </head>
 <body>
@@ -589,6 +594,32 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
           <input type="password" id="loginPassword" autocomplete="current-password" placeholder="••••••">
         </div>
         <button type="button" class="btn wide" id="loginBtn"><i class="fas fa-right-to-bracket"></i> دخول<span class="btn-spinner"></span></button>
+        <details id="passwordRecovery">
+          <summary>نسيت كلمة السرّ؟</summary>
+          <form id="recoverySendForm">
+            <div class="auth-field">
+              <label class="fl" for="recoveryIdentifier">الاسم أو الاختصار</label>
+              <input type="text" id="recoveryIdentifier" maxlength="150" required>
+            </div>
+            <div class="auth-field">
+              <label class="fl" for="recoveryEmail">البريد الإلكتروني المسجّل في الحساب</label>
+              <input type="email" id="recoveryEmail" maxlength="254" dir="ltr" autocomplete="email" required>
+            </div>
+            <button type="submit" class="btn" id="recoverySendBtn">إرسال رمز الاستعادة</button>
+          </form>
+          <form id="recoveryResetForm" hidden>
+            <div class="auth-field">
+              <label class="fl" for="recoveryCode">الرمز من البريد</label>
+              <input type="text" id="recoveryCode" maxlength="8" inputmode="numeric" autocomplete="one-time-code" dir="ltr" required>
+            </div>
+            <div class="auth-field">
+              <label class="fl" for="recoveryPassword">كلمة السرّ الجديدة</label>
+              <input type="password" id="recoveryPassword" minlength="8" maxlength="128" autocomplete="new-password" required>
+            </div>
+            <button type="submit" class="btn" id="recoveryResetBtn">حفظ كلمة السرّ الجديدة</button>
+          </form>
+          <p id="recoveryStatus" role="status"></p>
+        </details>
       </div>
 
       <!-- حساب جديد -->
