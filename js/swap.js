@@ -807,10 +807,14 @@
     const month = S.months[S.m2];
     if (!S.to || !S.shift || !month) { host.innerHTML = ''; $('cal2t').textContent = '—'; return; }
 
+    renderRecipientCalendar(host, $('cal2t'), month, S);
+  }
+
+  function renderRecipientCalendar(host, title, month, { from, to, shift, back, kind }) {
     const [y, m] = month.split('-').map(Number);
-    $('cal2t').textContent = `${AR_MONTHS[m - 1]} ${y}`;
-    if (S.kind === 'تبديل') renderSwapPicker(host, y, m, month);
-    else renderBeforeAfter(host, month);
+    title.textContent = `${AR_MONTHS[m - 1]} ${y}`;
+    if (kind === 'تبديل') renderSwapPicker(host, y, m, month, { from, to, shift, back });
+    else renderBeforeAfter(host, month, to, shift);
   }
 
   /** The month grid. `mode` decides how each day is judged and painted. */
@@ -847,28 +851,28 @@
     return `<div class="cal">${cells.join('')}</div>`;
   }
 
-  function renderSwapPicker(host, y, m, month) {
-    const options = feasibleSwaps(S.from, S.shift, S.to);
+  function renderSwapPicker(host, y, m, month, { from, to, shift, back }) {
+    const options = feasibleSwaps(from, shift, to);
     const optionDates = new Set(options.map(d => d.date));
-    const duties = dutiesOf(S.to);
+    const duties = dutiesOf(to);
     const inMonth = duties.filter(d => d.date.startsWith(month)).length;
 
     const grid = monthGrid(y, m, month, duties, {
       cell: (iso, mine) => {
         if (!mine.length) return {};
-        if (S.back && S.back.date === iso) return { cls: 'pick swappable sel' };
+        if (back && back.date === iso) return { cls: 'pick swappable sel' };
         // A day is offered when ANY duty on it can be traded — including a duty
         // on my own date, which is a real swap (ليلي ↔ نهاري on the one day).
         if (optionDates.has(iso)) return { cls: 'pick swappable', pick: true };
-        if (iso < today !== S.shift.date < today) {
+        if (iso < today !== shift.date < today) {
           return { cls: 'gone', badge: iso < today ? 'مضت' : 'قادمة' };
         }
         // say WHY, precisely — it is the difference between "ask for permission"
         // and "this can never work"
         // judge with the exchange applied, exactly as feasibleSwaps does
         const theirDuty = mine[0];
-        const his = afterExchange(dutiesOf(S.to), theirDuty, S.shift, S.exceptional);
-        const mineSide = afterExchange(dutiesOf(S.from), S.shift, theirDuty, S.exceptional);
+        const his = afterExchange(duties, theirDuty, shift, S.exceptional);
+        const mineSide = afterExchange(dutiesOf(from), shift, theirDuty, S.exceptional);
         const why = !his.ok
           ? (his.sameDay ? 'لديه مناوبة يوم مناوبتك' : 'يسبب له ستريب')
           : (mineSide.sameDay ? 'لديك مناوبة هذا اليوم' : 'يسبب لك ستريب');
@@ -879,7 +883,7 @@
     const nOpts = options.length;
     host.innerHTML =
       `<div class="picker-head"><div class="pk-who"><i class="fas fa-user-doctor"></i> ` +
-      `رزنامة <b>${escapeHtml(S.to.name)}</b></div>` +
+      `رزنامة <b>${escapeHtml(to.name)}</b></div>` +
       `<div class="pk-n"><span class="num">${inMonth}</span> مناوبة هذا الشهر · ` +
       `<span class="pk-ok"><span class="num">${nOpts}</span> متاحة للتبديل</span></div></div>` +
       grid +
@@ -888,15 +892,13 @@
         : 'لا توجد مناوبة لديه تناسب جدولك في هذا الشهر — جرّب شهراً آخر بالأسهم أعلاه.'}</div>`;
   }
 
-  function calendarComparison(doc, shift, back, month) {
+  function calendarComparison(doc, shift, month) {
     const [y, m] = month.split('-').map(Number);
     const before = dutiesOf(doc);
-    const after = dutiesAfter(doc, shift, back);
+    const after = dutiesAfter(doc, shift, null);
     const count = l => l.filter(d => d.date.startsWith(month)).length;
 
-    const plain = monthGrid(y, m, month, before, {
-      cell: iso => iso === back?.date ? { cls: 'removed', badge: 'تنتقل إليك' } : {}
-    });
+    const plain = monthGrid(y, m, month, before, { cell: () => ({}) });
     const marked = monthGrid(y, m, month, after, {
       cell: iso => iso === shift.date ? { cls: 'added', badge: 'مناوبتك' } : {}
     });
@@ -910,40 +912,33 @@
       '</div>';
   }
 
-  function renderBeforeAfter(host, month) {
+  function renderBeforeAfter(host, month, doc, shift) {
     host.innerHTML =
       `<div class="picker-head"><div class="pk-who"><i class="fas fa-user-doctor"></i> ` +
-      `رزنامة <b>${escapeHtml(S.to.name)}</b> قبل الشيل وبعده</div></div>` +
-      calendarComparison(S.to, S.shift, null, month);
+      `رزنامة <b>${escapeHtml(doc.name)}</b> قبل الشيل وبعده</div></div>` +
+      calendarComparison(doc, shift, month);
   }
 
   let candidateCalendar = null;
 
-  function openCandidateCalendar({ doc, options }) {
-    const shift = S.shift;
-    const choices = options || [];
-    const months = [...new Set([shift, ...choices].map(duty => duty.date.slice(0, 7)).concat(S.months))].sort();
-    const firstDate = choices[0]?.date || shift.date;
-    candidateCalendar = { doc, shift, choices, months, monthIndex: months.indexOf(firstDate.slice(0, 7)) };
+  function openCandidateCalendar({ doc }) {
+    const months = S.months;
+    const monthIndex = Math.max(0, months.indexOf(S.shift.date.slice(0, 7)));
+    candidateCalendar = {
+      from: S.from, to: doc, shift: S.shift, kind: S.kind, back: null, months, monthIndex
+    };
     $('candidateCalendarTitle').textContent = 'رزنامة ' + doc.name;
-    $('candidateCalendarChoices').hidden = !choices.length;
-    $('candidateCalendarCount').textContent = `خيارات التبديل المتاحة: ${choices.length}`;
-    $('candidateCalendarOption').replaceChildren(...choices.map((duty, index) =>
-      new Option(`${AUH.dates.formatDisplayDateWithDay(duty.date)} — ${duty.cat}`, index)));
     renderCandidateCalendar();
     $('candidateCalendar').showModal();
   }
 
   function renderCandidateCalendar() {
     if (!candidateCalendar) return;
-    const { doc, shift, choices, months, monthIndex } = candidateCalendar;
-    const month = months[monthIndex];
-    const [year, number] = month.split('-').map(Number);
-    $('candidateCalendarMonth').textContent = `${AR_MONTHS[number - 1]} ${year}`;
+    const { months, monthIndex } = candidateCalendar;
     $('candidateCalendarPrev').disabled = monthIndex === 0;
     $('candidateCalendarNext').disabled = monthIndex === months.length - 1;
-    const back = choices[Number($('candidateCalendarOption').value)] || null;
-    $('candidateCalendarBody').innerHTML = calendarComparison(doc, shift, back, month);
+    renderRecipientCalendar($('candidateCalendarBody'), $('candidateCalendarMonth'),
+      months[monthIndex], candidateCalendar);
   }
 
   function stepCandidateCalendar(delta) {
@@ -1608,10 +1603,11 @@
     $('candidateCalendar').addEventListener('close', () => { candidateCalendar = null; });
     $('candidateCalendarPrev').addEventListener('click', () => stepCandidateCalendar(-1));
     $('candidateCalendarNext').addEventListener('click', () => stepCandidateCalendar(1));
-    $('candidateCalendarOption').addEventListener('change', e => {
-      const duty = candidateCalendar?.choices[Number(e.target.value)];
-      if (!duty) return;
-      candidateCalendar.monthIndex = candidateCalendar.months.indexOf(duty.date.slice(0, 7));
+    $('candidateCalendarBody').addEventListener('click', e => {
+      const cell = e.target.closest('.day[data-date]');
+      if (!cell || !candidateCalendar || candidateCalendar.kind !== 'تبديل') return;
+      const { from, shift, to } = candidateCalendar;
+      candidateCalendar.back = feasibleSwaps(from, shift, to).find(duty => duty.date === cell.dataset.date) || null;
       renderCandidateCalendar();
     });
 

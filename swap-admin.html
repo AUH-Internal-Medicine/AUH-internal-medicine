@@ -208,6 +208,8 @@ h1{font-size:1.2em;margin:0 0 4px}
 #accountSearchCard select,#accountSearchCard input[type=search],#accountSearchCard input[type=number]{width:100%;min-height:44px;border:1px solid var(--rule);border-radius:var(--radius);padding-inline:12px;color:var(--ink);background:var(--surface);font:inherit}
 #accountSearchCard form{margin-block:1rem;padding-block-start:.75rem;border-block-start:1px solid var(--rule)}
 #accountSearchCard form .btn{margin-block-start:.6rem}
+#accountSearchCard .restriction-kinds{display:flex;flex-wrap:wrap;gap:8px 20px;border:1px solid var(--rule);border-radius:var(--radius);padding:8px 14px}
+#accountSearchCard .restriction-kinds label{display:inline-flex;align-items:center;gap:7px;margin:0;min-height:36px;cursor:pointer}
 #accountRestrictions{padding-inline-start:1.5rem;color:var(--ink-2)}
 </style>
 </head>
@@ -253,7 +255,7 @@ h1{font-size:1.2em;margin:0 0 4px}
     <button type="button" id="refreshBtn"><i class="fas fa-rotate"></i> تحديث</button>
     <button type="button" id="exportBtn"><i class="fas fa-file-excel"></i> تحميل سجلّ الشهر Excel</button>
     <button type="button" id="manualAccountToggle"><i class="fas fa-user-plus"></i> تسجيل حساب يدوياً</button>
-    <button type="button" id="accountSearchToggle" aria-expanded="false" aria-controls="accountSearchCard"><i class="fas fa-user-gear"></i> البحث عن حساب</button>
+    <button type="button" id="accountSearchToggle" aria-expanded="false" aria-controls="accountSearchCard"><i class="fas fa-user-gear"></i> إدارة الحسابات والحظر</button>
     <a href="swap.html?admin=1" target="_blank" rel="noopener" id="manualRequestLink" class="toolbar-link"><i class="fas fa-plus"></i> إضافة طلب يدويّ</a>
   </div>
 
@@ -278,7 +280,8 @@ h1{font-size:1.2em;margin:0 0 4px}
     <div class="err" id="maMsg"></div>
   </div>
   <section class="card" id="accountSearchCard" hidden style="margin-bottom:16px">
-    <h3>البحث عن حساب</h3>
+    <h3>إدارة الحسابات والحظر</h3>
+    <p class="sub">ابحث عن الطبيب واختر حسابه لعرض خيارات الحظر وكلمة السرّ.</p>
     <label for="accountSearchInput">الاسم أو الاختصار</label>
     <input type="search" id="accountSearchInput" placeholder="اكتب جزءاً من الاسم أو الاختصار" autocomplete="off">
     <label for="accountSearchMatch">الحساب المطابق</label>
@@ -291,9 +294,14 @@ h1{font-size:1.2em;margin:0 0 4px}
     </form>
     <form id="accountRestrictionForm" hidden>
       <h4>حظر المشاركة في المناوبات</h4>
+      <p class="sub">يسري الحظر على الطبيب سواء قدّم الطلب أو اختاره طبيب آخر.</p>
       <ul id="accountRestrictions"></ul>
-      <label for="restrictionKind">نوع الطلب</label>
-      <select id="restrictionKind"><option>شيل</option><option>تبديل</option><option>شفت</option></select>
+      <fieldset class="restriction-kinds">
+        <legend>اختر نوعاً واحداً أو أكثر</legend>
+        <label><input type="checkbox" name="restrictionKind" value="شيل"> شيل</label>
+        <label><input type="checkbox" name="restrictionKind" value="تبديل"> تبديل</label>
+        <label><input type="checkbox" name="restrictionKind" value="شفت"> شفت</label>
+      </fieldset>
       <label for="restrictionMode">مدة الحظر</label>
       <select id="restrictionMode">
         <option value="days">عدد أيام</option>
@@ -1072,14 +1080,20 @@ h1{font-size:1.2em;margin:0 0 4px}
     e.preventDefault();
     const account = selectedAccount();
     if (!account || changingAccount) return;
-    const kind = el('restrictionKind').value;
+    const kinds = Array.from(accountRestriction.querySelectorAll('input[name="restrictionKind"]:checked'), field => field.value);
+    if (!kinds.length) {
+      accountStatus.classList.remove('ok');
+      accountStatus.textContent = 'اختر شيل أو تبديل أو شفت.';
+      accountRestriction.querySelector('input[name="restrictionKind"]').focus();
+      return;
+    }
     const mode = restrictionMode.value;
     const days = Number(el('restrictionDays').value);
     setAccountChangeBusy(true);
     accountStatus.classList.remove('ok');
     accountStatus.textContent = 'جارٍ حفظ الحظر…';
     try {
-      const res = await AUH.data.accounts.adminSetRestriction(passcode, account.abbr, kind, mode, days);
+      const res = await AUH.data.accounts.adminSetRestriction(passcode, account.abbr, kinds, mode, days);
       if (res.state !== 'ok') throw new Error(res.message || 'تعذّر حفظ الحظر.');
       account.restrictions = res.restrictions || {};
       updateRestrictionList(account);

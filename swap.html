@@ -227,8 +227,6 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
   padding:clamp(14px,3vw,24px);background:var(--surface);color:var(--ink);border:1px solid var(--rule);border-radius:var(--radius-lg)}
 .candidate-calendar::backdrop{background:rgba(16,26,21,.62)}
 .candidate-calendar .img-head{margin-block-end:12px}
-.candidate-calendar #candidateCalendarChoices{margin-block-end:12px}
-.candidate-calendar #candidateCalendarCount{margin:0 0 6px;color:var(--ink-2)}
 .cand-phones{display:flex;flex-direction:column;gap:5px;margin-top:6px;padding-top:6px;width:100%;
   border-top:1px dashed var(--rule);max-height:0;opacity:0;overflow:hidden;
   transition:max-height .18s ease,opacity .18s ease}
@@ -980,11 +978,6 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
     <h3 id="candidateCalendarTitle"></h3>
     <form method="dialog"><button type="submit" class="img-x" aria-label="إغلاق" autofocus><i class="fas fa-xmark" aria-hidden="true"></i></button></form>
   </div>
-  <div id="candidateCalendarChoices" hidden>
-    <p id="candidateCalendarCount"></p>
-    <label class="fl" for="candidateCalendarOption">معاينة المناوبة المقابلة</label>
-    <select id="candidateCalendarOption"></select>
-  </div>
   <div class="cal-top">
     <div class="cal-title" id="candidateCalendarMonth" aria-live="polite"></div>
     <div class="cal-nav">
@@ -993,6 +986,13 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
     </div>
   </div>
   <div id="candidateCalendarBody"></div>
+      <div class="legend">
+        <span><i class="lg-duty"></i>مناوبة</span>
+        <span><i class="lg-add"></i>مضافة بالتبديل</span>
+        <span><i class="lg-rem"></i>انتقلت إليك</span>
+        <span><i class="lg-block"></i>لا تصلح — تعارض مع جدولك</span>
+        <span><i class="lg-hol"></i>يوم عطلة</span>
+      </div>
 </dialog>
 <div class="img-modal" id="imgModal" hidden>
   <div class="img-box" role="dialog" aria-modal="true" aria-label="معاينة صورة الجدول">

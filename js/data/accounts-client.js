@@ -84,8 +84,8 @@
     return client.postAndPoll('adminResetPassword', { passcode, abbr, password }, HEAVY);
   }
 
-  function adminSetRestriction(passcode, abbr, kind, mode, days) {
-    return client.postAndPoll('adminSetRestriction', { passcode, abbr, kind, mode, days }, QUICK);
+  function adminSetRestriction(passcode, abbr, kinds, mode, days) {
+    return client.postAndPoll('adminSetRestriction', { passcode, abbr, kinds, mode, days }, QUICK);
   }
 
   /**
