@@ -204,13 +204,20 @@ h1{font-size:1.2em;margin:0 0 4px}
   .cal .day .tag{font-size:8px;padding:1px 3px}
   .modal-box{padding:16px}
 }
-#accountSearchCard label{display:block;margin-block:.65rem .25rem;font-weight:650}
-#accountSearchCard select,#accountSearchCard input[type=search],#accountSearchCard input[type=number]{width:100%;min-height:44px;border:1px solid var(--rule);border-radius:var(--radius);padding-inline:12px;color:var(--ink);background:var(--surface);font:inherit}
-#accountSearchCard form{margin-block:1rem;padding-block-start:.75rem;border-block-start:1px solid var(--rule)}
-#accountSearchCard form .btn{margin-block-start:.6rem}
-#accountSearchCard .restriction-kinds{display:flex;flex-wrap:wrap;gap:8px 20px;border:1px solid var(--rule);border-radius:var(--radius);padding:8px 14px}
-#accountSearchCard .restriction-kinds label{display:inline-flex;align-items:center;gap:7px;margin:0;min-height:36px;cursor:pointer}
+.account-tool label{display:block;margin-block:.65rem .25rem;font-weight:650}
+.account-tool select,.account-tool input[type=search],.account-tool input[type=number]{width:100%;min-height:44px;border:1px solid var(--rule);border-radius:var(--radius);padding-inline:12px;color:var(--ink);background:var(--surface);font:inherit}
+.account-tool form{margin-block:1rem;padding-block-start:.75rem;border-block-start:1px solid var(--rule)}
+.account-tool form .btn{margin-block-start:.6rem}
+.account-tool .restriction-kinds{display:flex;flex-wrap:wrap;gap:8px 20px;border:1px solid var(--rule);border-radius:var(--radius);padding:8px 14px}
+.account-tool .restriction-kinds label{display:inline-flex;align-items:center;gap:7px;margin:0;min-height:36px;cursor:pointer}
 #accountRestrictions{padding-inline-start:1.5rem;color:var(--ink-2)}
+.account-results{list-style:none;padding:0;margin:.4rem 0;display:grid;gap:4px;max-height:15rem;overflow:auto}
+.account-results button,.restriction-row button{min-height:38px;padding:6px 12px;border:1px solid var(--rule);border-radius:var(--radius);background:var(--surface);color:var(--primary-strong);font:inherit;cursor:pointer}
+.account-results button{width:100%;text-align:start}
+.account-results button:hover,.restriction-row button:hover{background:var(--primary-soft)}
+.restriction-list{list-style:none;padding:0;margin:.6rem 0}
+.restriction-row{display:flex;justify-content:space-between;align-items:start;gap:.8rem;padding:.75rem 0;border-block-start:1px solid var(--rule)}
+.restriction-row ul{margin:.25rem 0;padding-inline-start:1.3rem;color:var(--ink-2)}
 </style>
 </head>
 <body>
@@ -255,7 +262,8 @@ h1{font-size:1.2em;margin:0 0 4px}
     <button type="button" id="refreshBtn"><i class="fas fa-rotate"></i> تحديث</button>
     <button type="button" id="exportBtn"><i class="fas fa-file-excel"></i> تحميل سجلّ الشهر Excel</button>
     <button type="button" id="manualAccountToggle"><i class="fas fa-user-plus"></i> تسجيل حساب يدوياً</button>
-    <button type="button" id="accountSearchToggle" aria-expanded="false" aria-controls="accountSearchCard"><i class="fas fa-user-gear"></i> إدارة الحسابات والحظر</button>
+    <button type="button" id="accountSearchToggle" aria-expanded="false" aria-controls="accountSearchCard"><i class="fas fa-key"></i> تعيين كلمة سرّ جديدة</button>
+    <button type="button" id="restrictionsToggle" aria-expanded="false" aria-controls="restrictionsCard"><i class="fas fa-user-slash"></i> إدارة الحظر</button>
     <a href="swap.html?admin=1" target="_blank" rel="noopener" id="manualRequestLink" class="toolbar-link"><i class="fas fa-plus"></i> إضافة طلب يدويّ</a>
   </div>
 
@@ -279,21 +287,30 @@ h1{font-size:1.2em;margin:0 0 4px}
     <button type="button" class="btn" id="maSubmitBtn" style="width:100%"><i class="fas fa-check"></i> إنشاء الحساب</button>
     <div class="err" id="maMsg"></div>
   </div>
-  <section class="card" id="accountSearchCard" hidden style="margin-bottom:16px">
-    <h3>إدارة الحسابات والحظر</h3>
-    <p class="sub">ابحث عن الطبيب واختر حسابه لعرض خيارات الحظر وكلمة السرّ.</p>
+  <section class="card account-tool" id="accountSearchCard" hidden>
+    <h3>تعيين كلمة سرّ جديدة</h3>
     <label for="accountSearchInput">الاسم أو الاختصار</label>
-    <input type="search" id="accountSearchInput" placeholder="اكتب جزءاً من الاسم أو الاختصار" autocomplete="off">
-    <label for="accountSearchMatch">الحساب المطابق</label>
-    <select id="accountSearchMatch"></select>
-    <p class="sub" id="accountSearchInfo"></p>
+    <input type="search" id="accountSearchInput" placeholder="ابحث عن الحساب" autocomplete="off">
+    <ul class="account-results" id="accountSearchResults" aria-label="نتائج البحث"></ul>
     <form id="accountResetForm" hidden autocomplete="off">
+      <h4 id="accountResetName"></h4>
+      <p class="sub" id="accountSearchInfo"></p>
       <label for="accountNewPassword">كلمة سرّ جديدة</label>
       <input type="password" id="accountNewPassword" autocomplete="new-password" minlength="8" maxlength="128" required>
       <button type="submit" class="btn" id="accountResetSubmit">تعيين كلمة السرّ</button>
     </form>
+    <p class="err" id="accountSearchStatus" role="status"></p>
+  </section>
+  <section class="card account-tool" id="restrictionsCard" hidden>
+    <h3>إدارة الحظر</h3>
+    <label for="restrictionSearchInput">ابحث عن طبيب بالاسم أو الاختصار</label>
+    <input type="search" id="restrictionSearchInput" placeholder="ابحث لإضافة حظر" autocomplete="off">
+    <ul class="account-results" id="restrictionSearchResults" aria-label="نتائج البحث"></ul>
+    <h4>الحظر النشط</h4>
+    <p class="sub" id="restrictionsEmpty" hidden>لا توجد حالات حظر نشطة.</p>
+    <ul class="restriction-list" id="activeRestrictions"></ul>
     <form id="accountRestrictionForm" hidden>
-      <h4>حظر المشاركة في المناوبات</h4>
+      <h4 id="restrictionAccountName"></h4>
       <p class="sub">يسري الحظر على الطبيب سواء قدّم الطلب أو اختاره طبيب آخر.</p>
       <ul id="accountRestrictions"></ul>
       <fieldset class="restriction-kinds">
@@ -314,7 +331,7 @@ h1{font-size:1.2em;margin:0 0 4px}
       </div>
       <button type="submit" class="btn" id="restrictionSubmit">حفظ الحظر</button>
     </form>
-    <p class="err" id="accountSearchStatus" role="status"></p>
+    <p class="err" id="restrictionStatus" role="status"></p>
   </section>
   <div class="last-refresh" id="lastRefresh"></div>
 
@@ -963,32 +980,68 @@ h1{font-size:1.2em;margin:0 0 4px}
   });
 
   let searchableAccounts = [];
+  let resetAccount = null;
+  let restrictedAccount = null;
+  let changingAccount = false;
   const accountSearch = el('accountSearchInput');
-  const accountMatch = el('accountSearchMatch');
+  const restrictionSearch = el('restrictionSearchInput');
   const accountReset = el('accountResetForm');
   const accountRestriction = el('accountRestrictionForm');
   const accountStatus = el('accountSearchStatus');
+  const restrictionStatus = el('restrictionStatus');
   const restrictionMode = el('restrictionMode');
+  const panelButtons = [el('accountSearchToggle'), el('restrictionsToggle')];
   const endDate = new Intl.DateTimeFormat('ar-SY', {
     timeZone: 'Asia/Damascus', dateStyle: 'medium', timeStyle: 'short'
   });
-  let changingAccount = false;
+  const relativeNumber = new Intl.NumberFormat('ar-SY');
 
-  function selectedAccount() {
-    return searchableAccounts.find(account => account.abbr === accountMatch.value);
+  function activeKinds(account, now = Date.now()) {
+    return Object.entries(account?.restrictions || {}).filter(([, until]) =>
+      until === 'indefinite' || (typeof until === 'number' && until > now));
   }
 
-  function showAccountMatch() {
-    const account = selectedAccount();
-    el('accountSearchInfo').textContent = account
-      ? (account.email ? 'البريد المسجّل: ' + account.email : 'هذا الحساب بلا بريد مسجّل.')
-      : '';
-    accountReset.reset();
-    accountReset.hidden = !account;
-    accountRestriction.reset();
-    accountRestriction.hidden = !account;
-    updateRestrictionMode();
-    updateRestrictionList(account);
+  function restrictionDuration(until, now) {
+    if (until === 'indefinite') return 'حتى يرفعه الأدمن';
+    const minutes = Math.ceil((until - now) / 60000);
+    const units = [[Math.floor(minutes / 1440), 'يوم'], [Math.floor(minutes % 1440 / 60), 'ساعة'], [minutes % 60, 'دقيقة']];
+    const remaining = units.filter(([value]) => value > 0)
+      .map(([value, unit]) => relativeNumber.format(value) + ' ' + unit).join(' و');
+    return 'متبقّي ' + remaining + ' · ينتهي في ' + endDate.format(until);
+  }
+
+  function restrictionRows(account, now) {
+    return activeKinds(account, now).map(([kind, until]) => {
+      const item = document.createElement('li');
+      item.textContent = kind + ' — ' + restrictionDuration(until, now);
+      return item;
+    });
+  }
+
+  function renderActiveRestrictions() {
+    const now = Date.now();
+    const rows = [];
+    for (const account of searchableAccounts) {
+      const kinds = restrictionRows(account, now);
+      if (!kinds.length) continue;
+      const row = document.createElement('li');
+      row.className = 'restriction-row';
+      const details = document.createElement('div');
+      const name = document.createElement('strong');
+      name.textContent = account.name + ' — ' + account.abbr;
+      const list = document.createElement('ul');
+      list.append(...kinds);
+      details.append(name, list);
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.textContent = 'تعديل';
+      edit.setAttribute('aria-label', 'تعديل حظر ' + account.name);
+      edit.addEventListener('click', () => selectRestrictionAccount(account, true));
+      row.append(details, edit);
+      rows.push(row);
+    }
+    el('activeRestrictions').replaceChildren(...rows);
+    el('restrictionsEmpty').hidden = rows.length > 0;
   }
 
   function updateRestrictionMode() {
@@ -997,66 +1050,125 @@ h1{font-size:1.2em;margin:0 0 4px}
     el('restrictionDays').disabled = !timed;
   }
 
-  function updateRestrictionList(account) {
-    const restrictions = account?.restrictions || {};
-    const rows = Object.entries(restrictions).map(([kind, until]) => {
-      const li = document.createElement('li');
-      li.textContent = kind + (until === 'indefinite' ? ' حتى يرفعه الأدمن' : ' حتى ' + endDate.format(until));
-      return li;
-    });
-    const list = el('accountRestrictions');
-    list.replaceChildren(...rows);
-    list.hidden = !rows.length;
+  function selectRestrictionAccount(account, editing = false) {
+    if (changingAccount) return;
+    restrictedAccount = account;
+    accountRestriction.reset();
+    accountRestriction.hidden = false;
+    el('restrictionAccountName').textContent = 'حظر المشاركة — ' + account.name;
+    const now = Date.now();
+    const choices = activeKinds(account, now);
+    const kinds = accountRestriction.querySelectorAll('input[name="restrictionKind"]');
+    if (editing && choices.length && choices.every(([, until]) => until === choices[0][1])) {
+      const until = choices[0][1];
+      for (const field of kinds) field.checked = choices.some(([active]) => active === field.value);
+      if (until === 'indefinite') restrictionMode.value = 'indefinite';
+      else el('restrictionDays').value = Math.ceil((until - now) / 86400000);
+    }
+    el('accountRestrictions').replaceChildren(...restrictionRows(account, now));
+    updateRestrictionMode();
+    restrictionStatus.textContent = '';
+    kinds[0].focus();
   }
+
+  function selectResetAccount(account) {
+    if (changingAccount) return;
+    resetAccount = account;
+    accountReset.reset();
+    accountReset.hidden = false;
+    el('accountResetName').textContent = account.name + ' — ' + account.abbr;
+    el('accountSearchInfo').textContent = account.email
+      ? 'البريد المسجّل: ' + account.email : 'هذا الحساب بلا بريد مسجّل.';
+    accountStatus.textContent = '';
+    el('accountNewPassword').focus();
+  }
+
+  function renderAccountResults(input, results, onSelect) {
+    const query = input.value.trim();
+    const matches = query ? searchableAccounts.filter(account =>
+      AUH.text.smartSearch(account.name, query) || AUH.text.smartSearch(account.abbr, query)) : [];
+    const rows = matches.map(account => {
+      const row = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = account.name + ' — ' + account.abbr;
+      button.addEventListener('click', () => onSelect(account));
+      row.append(button);
+      return row;
+    });
+    if (query && !rows.length) {
+      const empty = document.createElement('li');
+      empty.textContent = 'لا توجد حسابات مطابقة.';
+      rows.push(empty);
+    }
+    results.replaceChildren(...rows);
+  }
+
+  const panels = [
+    { button: panelButtons[0], card: el('accountSearchCard'), input: accountSearch,
+      results: el('accountSearchResults'), status: accountStatus, select: selectResetAccount },
+    { button: panelButtons[1], card: el('restrictionsCard'), input: restrictionSearch,
+      results: el('restrictionSearchResults'), status: restrictionStatus, select: selectRestrictionAccount }
+  ];
 
   function setAccountChangeBusy(busy) {
     changingAccount = busy;
-    accountSearch.disabled = accountMatch.disabled = busy;
+    accountSearch.disabled = restrictionSearch.disabled = busy;
     el('accountResetSubmit').disabled = el('restrictionSubmit').disabled = busy;
-    el('accountSearchToggle').disabled = busy;
+    panelButtons.forEach(button => { button.disabled = busy; });
   }
 
-  function filterAccounts() {
-    const query = accountSearch.value.trim();
-    const matches = query ? searchableAccounts.filter(account =>
-      AUH.text.smartSearch(account.name, query) || AUH.text.smartSearch(account.abbr, query)) : [];
-    accountMatch.replaceChildren(new Option(matches.length ? 'اختر الحساب' : 'لا توجد نتائج', ''));
-    for (const account of matches) accountMatch.add(new Option(account.name + ' — ' + account.abbr, account.abbr));
-    if (matches.length === 1) accountMatch.value = matches[0].abbr;
-    accountMatch.disabled = !matches.length;
-    showAccountMatch();
+  for (const panel of panels) {
+    panel.input.addEventListener('input', () => {
+      if (panel.input === accountSearch) {
+        resetAccount = null;
+        accountReset.reset();
+        accountReset.hidden = true;
+      } else {
+        restrictedAccount = null;
+        accountRestriction.hidden = true;
+      }
+      renderAccountResults(panel.input, panel.results, panel.select);
+    });
+
+    panel.button.addEventListener('click', async () => {
+      const closing = !panel.card.hidden;
+      for (const item of panels) {
+        item.card.hidden = closing || item !== panel;
+        item.button.setAttribute('aria-expanded', String(!item.card.hidden));
+      }
+      accountReset.reset();
+      accountReset.hidden = accountRestriction.hidden = true;
+      resetAccount = restrictedAccount = null;
+      if (closing) return;
+      setAccountChangeBusy(true);
+      panel.status.classList.remove('ok');
+      panel.status.textContent = 'جارٍ تحميل الحسابات…';
+      searchableAccounts = [];
+      panel.results.replaceChildren();
+      if (panel.input === restrictionSearch) {
+        el('activeRestrictions').replaceChildren();
+        el('restrictionsEmpty').hidden = true;
+      }
+      try {
+        const res = await AUH.data.accounts.adminListAccounts(passcode);
+        if (res.state !== 'ok') throw new Error(res.message || 'تعذّر تحميل الحسابات.');
+        searchableAccounts = (res.accounts || []).sort((a,b) => String(a.name).localeCompare(String(b.name), 'ar'));
+        renderAccountResults(panel.input, panel.results, panel.select);
+        if (panel.input === restrictionSearch) renderActiveRestrictions();
+        panel.status.textContent = '';
+      } catch (err) {
+        panel.status.textContent = err.message || 'تعذّر تحميل الحسابات.';
+      } finally {
+        setAccountChangeBusy(false);
+        panel.input.focus();
+      }
+    });
   }
 
-  el('accountSearchToggle').addEventListener('click', async e => {
-    const toggle = e.currentTarget;
-    const card = el('accountSearchCard');
-    card.hidden = !card.hidden;
-    toggle.setAttribute('aria-expanded', String(!card.hidden));
-    if (card.hidden) { accountReset.reset(); return; }
-    searchableAccounts = [];
-    filterAccounts();
-    accountStatus.classList.remove('ok');
-    accountStatus.textContent = 'جارٍ تحميل الحسابات…';
-    accountSearch.focus();
-    toggle.disabled = true;
-    try {
-      const res = await AUH.data.accounts.adminListAccounts(passcode);
-      if (res.state !== 'ok') throw new Error(res.message || 'تعذّر تحميل الحسابات.');
-      searchableAccounts = res.accounts || [];
-      filterAccounts();
-      accountStatus.textContent = '';
-    } catch (err) {
-      accountStatus.textContent = err.message || 'تعذّر تحميل الحسابات.';
-    } finally {
-      toggle.disabled = false;
-    }
-  });
-
-  accountSearch.addEventListener('input', filterAccounts);
-  accountMatch.addEventListener('change', showAccountMatch);
   accountReset.addEventListener('submit', async e => {
     e.preventDefault();
-    const account = selectedAccount();
+    const account = resetAccount;
     if (!account || changingAccount) return;
     if (!confirm('تعيين كلمة سرّ جديدة لحساب «' + account.name + '»؟ ستنتهي جلساته الحالية.')) return;
     setAccountChangeBusy(true);
@@ -1078,33 +1190,39 @@ h1{font-size:1.2em;margin:0 0 4px}
   restrictionMode.addEventListener('change', updateRestrictionMode);
   accountRestriction.addEventListener('submit', async e => {
     e.preventDefault();
-    const account = selectedAccount();
+    const account = restrictedAccount;
     if (!account || changingAccount) return;
-    const kinds = Array.from(accountRestriction.querySelectorAll('input[name="restrictionKind"]:checked'), field => field.value);
+    const kinds = new FormData(accountRestriction).getAll('restrictionKind');
+    restrictionStatus.classList.remove('ok');
     if (!kinds.length) {
-      accountStatus.classList.remove('ok');
-      accountStatus.textContent = 'اختر شيل أو تبديل أو شفت.';
+      restrictionStatus.textContent = 'اختر شيل أو تبديل أو شفت.';
       accountRestriction.querySelector('input[name="restrictionKind"]').focus();
       return;
     }
     const mode = restrictionMode.value;
     const days = Number(el('restrictionDays').value);
     setAccountChangeBusy(true);
-    accountStatus.classList.remove('ok');
-    accountStatus.textContent = 'جارٍ حفظ الحظر…';
+    restrictionStatus.textContent = 'جارٍ حفظ الحظر…';
     try {
       const res = await AUH.data.accounts.adminSetRestriction(passcode, account.abbr, kinds, mode, days);
       if (res.state !== 'ok') throw new Error(res.message || 'تعذّر حفظ الحظر.');
       account.restrictions = res.restrictions || {};
-      updateRestrictionList(account);
-      accountStatus.classList.add('ok');
-      accountStatus.textContent = mode === 'clear' ? 'تم رفع الحظر.' : 'تم حفظ الحظر.';
+      el('accountRestrictions').replaceChildren(...restrictionRows(account, Date.now()));
+      renderActiveRestrictions();
+      restrictionStatus.classList.add('ok');
+      restrictionStatus.textContent = mode === 'clear' ? 'تم رفع الحظر.' : 'تم حفظ الحظر.';
     } catch (err) {
-      accountStatus.textContent = err.message || 'تعذّر حفظ الحظر.';
+      restrictionStatus.textContent = err.message || 'تعذّر حفظ الحظر.';
     } finally {
       setAccountChangeBusy(false);
     }
   });
+
+  setInterval(() => {
+    if (!el('restrictionsCard').hidden && !changingAccount && !el('activeRestrictions').contains(document.activeElement)) {
+      renderActiveRestrictions();
+    }
+  }, 60000);
 
   el('tabs').addEventListener('click', e => {
     const btn = e.target.closest('button[data-f]');
