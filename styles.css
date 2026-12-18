@@ -1874,29 +1874,57 @@ body.dark-mode :is(#emergMedsHost,#emDonation) :is(.em-btn.p,.em-act.call:hover,
 .myinfo-emergency-team{margin-block:.45rem;color:var(--primary-strong);font-weight:750}
 
 /* January survey */
-.jan-survey{color:var(--ink);max-width:780px;margin-inline:auto}
-.jan-survey form{display:grid;gap:12px}
-.jan-survey .jan-group{background:var(--surface);border:1px solid var(--rule);border-radius:var(--radius);padding:clamp(12px,3vw,22px);display:grid;gap:10px}
-.jan-survey h3{margin:0;color:var(--primary-strong)}
-.jan-survey p{margin:.25rem 0;color:var(--ink-2)}
+.jan-survey{--jan-selected-text:#fff;color:var(--ink);max-width:780px;margin-inline:auto;font-size:.94rem;line-height:1.65}
+body.dark-mode .jan-survey{--jan-selected-text:var(--paper)}
+.jan-header,.jan-group{border:1px solid var(--rule);border-radius:var(--radius-lg);background:var(--surface);padding:clamp(12px,3.5vw,24px)}
+.jan-header{margin-block-end:1rem;border-inline-start:4px solid var(--primary);background:var(--primary-soft)}
+.jan-header h2{margin:0;font-size:clamp(1.3rem,3.6vw,1.8rem);line-height:1.4;color:var(--primary-strong)}
+.jan-header p,.jan-survey .jan-profile p{margin:.15rem 0 0;color:var(--ink-2)}
+.jan-survey form,.jan-survey .jan-group{display:grid;gap:14px}
+.jan-survey .jan-gate{max-width:520px;margin-inline:auto}
+.jan-profile{padding-block-end:.75rem;border-block-end:1px solid var(--rule)}
+.jan-survey h3{margin:0;color:var(--primary-strong);font-size:1.05rem}
 .jan-survey label,.jan-survey legend{font-weight:700}
-.jan-survey input:not([type=checkbox]):not([type=radio]):not([type=range]),.jan-survey textarea{width:100%;
-  min-height:44px;padding:.55rem .65rem;color:var(--ink);background:var(--surface-sunk);border:1px solid var(--rule);border-radius:var(--radius)}
-.jan-survey textarea{display:block;resize:vertical;min-height:88px}
-.jan-survey fieldset{min-width:0;padding:8px 12px;border:1px solid var(--rule);border-radius:var(--radius)}
-.jan-survey .jan-choice{display:inline-flex;align-items:center;gap:6px;margin-inline-end:14px;min-height:42px}
-.jan-survey input[type=checkbox],.jan-survey input[type=radio],.jan-survey input[type=range]{accent-color:var(--primary)}
-.jan-rating>div{display:flex;align-items:center;gap:8px;min-height:42px}
+.jan-survey input:is([type=email],[type=search]),.jan-survey textarea{width:100%;min-height:44px;padding:.55rem .75rem;
+  border:1px solid var(--rule);border-radius:var(--radius-sm);background:var(--paper);color:var(--ink);font:inherit;font-size:1rem}
+.jan-survey textarea{display:block;resize:vertical;min-height:96px;margin-block-start:.35rem}
+.jan-survey :is(button,input,textarea):focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.jan-survey fieldset{min-width:0;padding:.25rem .75rem .4rem;border:1px solid var(--rule);border-radius:var(--radius);background:var(--paper)}
+.jan-survey legend{padding-inline:.25rem}
+.jan-survey fieldset p{margin:0 0 .25rem;color:var(--ink-2);font-size:.86rem}
+.jan-survey .jan-choice{display:inline-flex;align-items:center;gap:7px;margin-inline-end:16px;min-height:44px}
+.jan-survey input:is([type=checkbox],[type=radio],[type=range]){accent-color:var(--primary)}
+.jan-rating{padding:.65rem .75rem;border-radius:var(--radius-sm);background:var(--surface-sunk)}
+.jan-rating>div{display:flex;align-items:center;gap:8px;min-height:40px;font-size:.82rem}
 .jan-rating input[type=range]{flex:1;min-width:0}
-.jan-rating output{min-width:6rem;color:var(--primary-strong);font-weight:700;font-size:.88rem}
-.jan-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;font-size:.85rem}
-.jan-days>span{min-width:0;overflow-wrap:anywhere}
-.jan-survey button{font:inherit;cursor:pointer}
+.jan-rating output{min-width:5.6rem;color:var(--primary-strong);font-weight:700;text-align:center}
+.jan-calendar{padding:clamp(6px,2vw,12px);border:1px solid var(--rule);border-radius:var(--radius);background:var(--surface-sunk)}
+.jan-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(3px,1vw,7px);text-align:center;font-size:.85rem}
+.jan-days>span{min-width:0;overflow-wrap:anywhere;color:var(--ink-2);font-size:clamp(.67rem,2.15vw,.85rem);font-weight:700}
+.jan-survey button{font-family:inherit;cursor:pointer}
 .jan-survey button:disabled{cursor:wait;opacity:.65}
-.jan-days button,.jan-secondary,.jan-partner-results button{min-height:42px;padding:4px;border:1px solid var(--rule);
-  border-radius:var(--radius);background:var(--surface-sunk);color:var(--ink)}
-.jan-days button[aria-pressed=true],.jan-button{background:var(--primary);color:#fff;border:1px solid var(--primary-strong)}
-.jan-button{padding:.55rem .9rem;border-radius:var(--radius);min-height:44px;font-weight:750}
-.jan-partner-results{display:grid;gap:4px}
-.jan-partner-results:empty,.jan-status:empty,#janDeadline:empty{display:none}
+.jan-days button,.jan-partner-results button{min-height:44px;padding:3px;border:1px solid var(--rule);border-radius:var(--radius-sm);
+  background:var(--surface);color:var(--ink);font-size:inherit;font-weight:650}
+.jan-days button{position:relative}
+.jan-days button:hover,.jan-partner-results button:hover{border-color:var(--primary)}
+.jan-days button[data-holiday]{color:var(--ink);background:var(--ochre-soft);border-color:var(--ochre)}
+.jan-days button[data-holiday]::after{content:'';position:absolute;inset-block-start:4px;inset-inline-end:4px;
+  width:5px;height:5px;background:var(--ochre);border-radius:50%}
+.jan-days button[aria-pressed=true],.jan-button{background:var(--primary);color:var(--jan-selected-text);border:1px solid var(--primary)}
+.jan-days button[aria-pressed=true][data-holiday]{border-color:var(--ochre)}
+.jan-days button[aria-pressed=true][data-holiday]::after{background:var(--header-gold)}
+.jan-calendar-key,.jan-calendar-key span{display:flex;align-items:center;gap:7px}
+.jan-calendar-key{flex-wrap:wrap;gap:6px 16px;margin-block-start:.65rem;color:var(--ink-2);font-size:.8rem}
+.jan-calendar-key i{width:12px;height:12px;border-radius:3px}
+.jan-key-holiday{background:var(--ochre-soft);border:1px solid var(--ochre)}
+.jan-key-selected{background:var(--primary)}
+.jan-actions{display:flex;justify-content:flex-end}
+.jan-button{min-height:44px;border-radius:var(--radius);padding:.55rem 1.2rem;font-size:.95rem;font-weight:750}
+.jan-partner-results{display:grid;gap:5px}
 .jan-partner-results button{text-align:start;padding-inline:12px}
+.jan-status,.jan-deadline{margin-block:.75rem;padding:.65rem .85rem;border-radius:var(--radius-sm);
+  border:1px solid var(--rule);background:var(--surface);color:var(--ink)}
+.jan-deadline{background:var(--ochre-soft);border-color:var(--ochre)}
+.jan-deadline-closed{background:var(--signal-soft);border-color:var(--signal)}
+.jan-partner-results:empty,.jan-status:empty,.jan-deadline:empty{display:none}
+@media(max-width:480px){.jan-actions .jan-button{width:100%}}

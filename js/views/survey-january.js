@@ -50,6 +50,7 @@
     deadline.textContent = result.closed ? result.message : result.closeAt
       ? 'آخر موعد للإرسال: ' + deadlineLabel.format(new Date(result.closeAt)) + ' بتوقيت دمشق.' : '';
     el('janBody').hidden = result.closed;
+    deadline.classList.toggle('jan-deadline-closed', result.closed);
     if (result.closed) banner('');
   }
 
@@ -71,20 +72,25 @@
   function render() {
     const host = el('survey01Host');
     if (!host) return;
-    if (host.dataset.ready) { refreshDeadline(); return; }
+    if (host.dataset.ready) {
+      updateCalendarHolidays();
+      refreshDeadline();
+      return;
+    }
     if (!AUH.config.januarySurvey.endpoint) {
       host.innerHTML = '<div class="sf-card"><h2>استبيان شهر 1</h2><p>لم يُفتح الاستبيان بعد.</p></div>';
       return;
     }
     host.dataset.ready = '1';
-    host.innerHTML = '<section class="sf-card jan-survey"><h2>استبيان شهر 1 · كانون الثاني 2027</h2>' +
-      '<p id="janDeadline" role="status"></p><div id="janBody"></div><p id="janStatus" class="jan-status" role="status"></p></section>';
+    host.innerHTML = '<section class="jan-survey" aria-labelledby="janTitle"><header class="jan-header">' +
+      '<h2 id="janTitle">استبيان شهر 1</h2><p>كانون الثاني 2027</p></header>' +
+      '<p id="janDeadline" class="jan-deadline" role="status"></p><div id="janBody"></div><p id="janStatus" class="jan-status" role="status"></p></section>';
     showEmail();
     refreshDeadline();
   }
 
   function showEmail() {
-    el('janBody').innerHTML = '<form id="janEmailForm"><label for="janEmail">البريد الإلكتروني</label>' +
+    el('janBody').innerHTML = '<form id="janEmailForm" class="jan-group jan-gate"><label for="janEmail">البريد الإلكتروني</label>' +
       '<input id="janEmail" name="email" type="email" autocomplete="email" required>' +
       '<button type="submit" class="jan-button">دخول</button></form>';
     el('janEmail').value = state.email;
@@ -112,10 +118,9 @@
   }
 
   function showResidentPicker() {
-    el('janBody').innerHTML = '<p>اختر اسمك من لائحة المقيمين للمتابعة.</p>' +
-      '<label for="janResidentSearch">اسمك أو اختصارك</label>' +
-      '<input id="janResidentSearch" type="search" autocomplete="off">' +
-      '<div id="janResidentResults" class="jan-partner-results" aria-label="نتائج البحث"></div>';
+    el('janBody').innerHTML = '<div class="jan-group jan-gate"><label for="janResidentSearch">اختر اسمك من لائحة المقيمين</label>' +
+      '<input id="janResidentSearch" type="search" autocomplete="off" placeholder="اكتب اسمك أو اختصارك">' +
+      '<div id="janResidentResults" class="jan-partner-results" aria-label="نتائج البحث"></div></div>';
     const input = el('janResidentSearch');
     const results = el('janResidentResults');
     let picking = false;
@@ -177,7 +182,22 @@
     const labels = daysOfWeek.map(day => `<span>${day}</span>`).join('');
     const buttons = Array.from({length:31}, (_, i) => `<button type="button" data-day="${i+1}" aria-pressed="${days.has(i+1)}"` +
       ` aria-label="${i+1} كانون الثاني">${i+1}</button>`).join('');
-    return `<div class="jan-days" id="janDays">${labels}${'<span aria-hidden="true"></span>'.repeat(offset)}${buttons}</div>`;
+    return '<div class="jan-calendar">' +
+      `<div class="jan-days" id="janDays" role="group" aria-label="رزنامة كانون الثاني 2027">${labels}${'<span aria-hidden="true"></span>'.repeat(offset)}${buttons}</div>` +
+      '<div class="jan-calendar-key"><span><i class="jan-key-holiday" aria-hidden="true"></i> عطلة</span>' +
+      '<span><i class="jan-key-selected" aria-hidden="true"></i> يوم اخترته</span></div></div>';
+  }
+
+  function updateCalendarHolidays() {
+    const buttons = el('janDays')?.querySelectorAll('button[data-day]');
+    if (!buttons) return;
+    buttons.forEach(button => {
+      const day = button.dataset.day;
+      const iso = '2027-01-' + day.padStart(2, '0');
+      const holiday = Boolean(global.app?.isHolidayDate?.(iso));
+      button.toggleAttribute('data-holiday', holiday);
+      button.setAttribute('aria-label', day + ' كانون الثاني' + (holiday ? '، عطلة' : ''));
+    });
   }
 
   function showForm() {
@@ -188,7 +208,7 @@
       AUH.constants.MONTH_NAMES[item.month - 1] + ' — ' + item.rotation, answers.history?.[item.month]?.score ?? answers.history?.[item.month])).join('');
     const pairTypes = ['ثنائية بالمناوبات', 'ثنائية بالفرز'];
     el('janBody').innerHTML = '<form id="janSurveyForm">' +
-      `<section class="jan-group"><h3>${esc(profile.name)}</h3><p>الاختصار <b>${esc(profile.abbr)}</b> · فرز كانون الأول <b>${esc(profile.current || 'غير مسجّل')}</b></p>` +
+      `<section class="jan-group"><header class="jan-profile"><h3>${esc(profile.name)}</h3><p>الاختصار <b>${esc(profile.abbr)}</b> · فرز كانون الأول <b>${esc(profile.current || 'غير مسجّل')}</b></p></header>` +
       (profile.current ? rating('rotationScore','صعوبة فرزك الحالي من ١ إلى ١٠',answers.rotationScore) : '') +
       (history ? '<h3>صعوبة الفروز السابقة</h3>' + history : '') + '</section>' +
       '<section class="jan-group"><h3>الأيام التي لا تستطيع المناوبة فيها</h3>' + calendar(days) +
@@ -205,8 +225,9 @@
       pairTypes.map(type => `<label class="jan-choice"><input type="checkbox" name="paired" value="${type}"${answers.paired?.includes(type) ? ' checked' : ''}> ${type}</label>`).join('') +
       '</section><section class="jan-group"><h3>المقترحات</h3><label for="janSuggestions">هل لديك اقتراح؟ (اختياري)</label>' +
       `<textarea id="janSuggestions" name="suggestions" maxlength="3000">${esc(answers.suggestions || '')}</textarea>` +
-      `</section><button type="submit" class="jan-button">${state.saved ? 'حفظ التعديلات' : 'حفظ الإجابات'}</button></form>`;
+      `</section><div class="jan-actions"><button type="submit" class="jan-button">${state.saved ? 'حفظ التعديلات' : 'حفظ الإجابات'}</button></div></form>`;
     const form = el('janSurveyForm');
+    updateCalendarHolidays();
 
     for (const range of form.querySelectorAll('[data-rating]')) {
       const mark = () => {
