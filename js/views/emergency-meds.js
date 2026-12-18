@@ -1,55 +1,37 @@
-/**
- * «أدوية إسعافية» — مبادرة توفير الأدوية الإسعافية من التبرّعات.
- *
- * الغاية عملية ولحظية: زميلٌ في الإسعاف يحتاج دواءً **الآن**، فيفتح الصفحة
- * فيجد رقم المناوب اليوم من المسؤولين عن الأدوية. ولهذا صندوق «اليوم» في
- * أعلى الصفحة وبأكبر خطّ فيها — وما دونه تفصيلٌ يُقرأ وقت الفراغ.
- *
- * والأرقام والمناوبات **تُقرأ من اللائحة والجدول حيّةً** لا مكتوبةً هنا:
- * تغيير رقم في الشيت يظهر في الصفحة، وجدول الشهر القادم يعمل بلا تعديل سطر.
- * المكتوب هنا أسماء الثمانية لا غير — وهي ما لا يعرفه الجدول.
- */
+/** The Emergency Medicines tab reads the first-year duty roster. */
 (function (global) {
   'use strict';
 
   const AUH = global.AUH;
-  const esc = s => AUH.text.escapeHtml(String(s ?? ''));
-  const { normAr } = AUH.text;
-
-  /** المتطوّعون الثمانية — بأسمائهم كما في اللائحة، واختصاراتهم كما في الجدول. */
+  const { normAr, splitNames, splitPhones, toAsciiDigits, escapeHtml: esc } = AUH.text;
+  const schedule = AUH.domain.oncallSchedule;
+  const MINUTE_MS = 60000;
+  const DAY_MS = 86400000;
+  const damascus = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Damascus', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+  });
+  const number = new Intl.NumberFormat('ar-SY');
+  const dayLabel = new Intl.DateTimeFormat('ar-SY', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'
+  });
   const VOLUNTEERS = [
     { name: 'علي حامد محمد',            abbr: 'علي محمد' },
     { name: 'شهد علي اللاذقاني',        abbr: 'شهد' },
     { name: 'عبد الرحمن صلاح العرابي',  abbr: 'العرابي' },
     { name: 'حلا محمد حمام النعساني',   abbr: 'حلا' },
-    { name: 'ماهر منير قارح',           abbr: 'ماهر' },
     { name: 'رزان عدنان الشيخ',         abbr: 'رزان' },
     { name: 'جودي محمود طعمه',          abbr: 'طعمه' },
     { name: 'آية خديجه ابراهيم شنطه',   abbr: 'شنطه' }
   ];
-
-  /** موقع المبادرة — يحتاج VPN من داخل سوريا. */
   const SITE = 'https://aleppo-emergency-support.yocclp21349481.chatgpt.site/';
-
-  /**
-   * بيانات التبرّع — محفظة باسم د. عبد الله خلدون سمونة.
-   *
-   * **الكود هو الأصل والرمز مساعد.** لو رُسم رمزٌ من نصٍّ لا يطابق ما ينتظره
-   * تطبيق المحفظة لَذهب المسح إلى لا شيء — والمال لا يُجرَّب عليه. فالكود
-   * معروضٌ كاملاً وقابلاً للنسخ، وهو الطريق المضمون.
-   *
-   * وإن وُضع ملفّ `donation-qr.png` بجانب `index.html` (صورة الرمز من التطبيق
-   * نفسه) فهو ما يُعرض؛ وإلا رُسم رمزٌ من الكود.
-   */
   const DONATION = {
     code:  '1b5c1cd13a9512bfef4abb28ac12ee63',
     owner: 'عبد الله خلدون سمونة',
     label: 'التبرّع للمبادرة',
     via:   'شام كاش',
-    image: 'donation-qr.png'
+    image: 'assets/donation-qr.jpg'
   };
-
-  /** رسالة المشرفين — تُعرض مطويّة لأنها طويلة، وتُفتح بنقرة. */
   const MESSAGE = `السلام عليكم ورحمة الله وبركاته
 
 في البداية أنا أحد الأشخاص المشرفين على موضوع الأدوية الإسعافية وبدي احكيلكن كم نقطة.
@@ -80,181 +62,6 @@
 
 والسلام عليكم ورحمة الله وبركاته`;
 
-  /* ─────────────────────────── الرسم ─────────────────────────── */
-
-  /** اليوم المعروض حالياً في صندوق «اليوم» — يبقى بين الرسمات، ويُعاد لليوم
-   *  الحقيقي فقط بزرّ «اليوم» أو عند أوّل تحميل للصفحة. */
-  let selectedDate = null;
-
-  function render() {
-    const host = document.getElementById('emergMedsHost');
-    if (!host) return;
-    const app = global.app;
-
-    const today = AUH.dates.todayIso();
-    if (!selectedDate) selectedDate = today;
-    const onDuty = dutiesToday(app, selectedDate);
-    // مَن منهم مناوب اليوم يُوسم في القائمة أيضاً، لا في صندوق اليوم وحده:
-    // من ينزل إلى القائمة ليتّصل بأقربهم يجب أن يرى من هو في المشفى الآن.
-    const dutyNames = new Set(onDuty.map(d => normAr(d.name)));
-    const people = VOLUNTEERS.map(v => {
-      const info = lookup(app, v);
-      return Object.assign({}, v, info, {
-        onDutyToday: dutyNames.has(normAr(info.displayName || v.name))
-      });
-    });
-    // المناوبون اليوم أوّلاً
-    people.sort((a, b) => (b.onDutyToday ? 1 : 0) - (a.onDutyToday ? 1 : 0));
-
-    host.innerHTML =
-      '<div class="section-header"><h2><i class="fas fa-kit-medical"></i> الأدوية الإسعافية</h2>' +
-        '<span class="em-sub">مبادرة تطوّعية لتوفير الأدوية الإسعافية من التبرّعات</span></div>' +
-
-      todayBox(selectedDate, today, onDuty) +
-
-      '<div class="em-grid">' +
-        '<section class="em-card"><h3><i class="fas fa-user-doctor"></i> المتطوّعون من السنة الأولى</h3>' +
-          '<p class="em-note">ثمانية تطوّعوا لتوفير الأدوية الإسعافية. ' +
-          'إن لم يكن أحدهم مناوباً اليوم، تواصل مع أقربهم إليك.</p>' +
-          '<div class="em-people">' + people.map(personRow).join('') + '</div>' +
-        '</section>' +
-
-        '<section class="em-card"><h3><i class="fas fa-hand-holding-heart"></i> ادعم المبادرة</h3>' +
-          '<p class="em-note">المشروع يُموَّل من تبرّعات الزملاء. كل مبلغ — مهما صغر — يُترجَم دواءً في الإسعاف.</p>' +
-          (DONATION.via ? `<div class="em-via"><i class="fas fa-wallet"></i> التبرّع عبر <b>${esc(DONATION.via)}</b></div>` : '') +
-          (DONATION.code
-            ? '<button type="button" class="em-btn p" id="emDonate">' +
-              '<i class="fas fa-qrcode"></i> تبرَّع — الرمز والكود</button>'
-            : '<div class="em-soon"><i class="fas fa-circle-info"></i> ' +
-              'وسيلة التبرّع لم تُنشر على الموقع بعد. راجع المشرفين.</div>') +
-
-          '<h3 style="margin-top:20px"><i class="fas fa-globe"></i> موقع المبادرة</h3>' +
-          `<a class="em-btn" href="${esc(SITE)}" target="_blank" rel="noopener">` +
-            '<i class="fas fa-up-right-from-square"></i> افتح موقع المبادرة</a>' +
-          '<div class="em-vpn"><i class="fas fa-shield-halved"></i> ' +
-            '<b>يحتاج VPN.</b> الموقع لا يُفتح من داخل سوريا بلا وسيط.</div>' +
-        '</section>' +
-      '</div>' +
-
-      '<section class="em-card em-msg"><h3><i class="fas fa-envelope-open-text"></i> رسالة من المشرفين</h3>' +
-        '<div class="em-msg-body" id="emMsgBody">' +
-          MESSAGE.trim().split(/\n\s*\n/).map(p => `<p>${esc(p.trim())}</p>`).join('') +
-        '</div>' +
-        '<button type="button" class="em-more" id="emMore">' +
-          '<i class="fas fa-chevron-down"></i> اقرأ الرسالة كاملة</button>' +
-      '</section>';
-
-    const more = document.getElementById('emMore');
-    more.addEventListener('click', () => {
-      const body = document.getElementById('emMsgBody');
-      const open = body.classList.toggle('open');
-      more.innerHTML = open
-        ? '<i class="fas fa-chevron-up"></i> اطوِ الرسالة'
-        : '<i class="fas fa-chevron-down"></i> اقرأ الرسالة كاملة';
-    });
-
-    const don = document.getElementById('emDonate');
-    if (don) don.addEventListener('click', openDonation);
-
-    const prevBtn = document.getElementById('emDayPrev');
-    const nextBtn = document.getElementById('emDayNext');
-    const todayBtn = document.getElementById('emDayToday');
-    if (prevBtn) prevBtn.addEventListener('click', () => { selectedDate = AUH.dates.addDays(selectedDate, -1); render(); });
-    if (nextBtn) nextBtn.addEventListener('click', () => { selectedDate = AUH.dates.addDays(selectedDate, 1); render(); });
-    if (todayBtn) todayBtn.addEventListener('click', () => { selectedDate = today; render(); });
-
-    wirePhoneButtons(host);
-  }
-
-  /**
-   * صندوق اليوم — أكبر ما في الصفحة، لأنه سبب فتحها. `iso` هو اليوم المعروض
-   * (قد لا يكون اليوم الحقيقي بعد التنقّل بالأسهم)، و`todayIso` هو تاريخ
-   * اليوم الحقيقي — للمقارنة فقط، كي يظهر شارة «اليوم» وزرّ العودة إليه.
-   */
-  function todayBox(iso, todayIso, onDuty) {
-    const d = new Date(iso + 'T00:00:00');
-    const when = `${AUH.constants.DAY_NAMES[d.getDay()]} ${d.getDate()} ` +
-                 `${AUH.constants.MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
-    const isToday = iso === todayIso;
-
-    const nav = '<div class="em-today-head">' +
-      '<button type="button" class="em-day-arrow" id="emDayPrev" aria-label="اليوم السابق" title="اليوم السابق"><i class="fas fa-chevron-right"></i></button>' +
-      `<div class="em-today-date"><i class="fas fa-calendar-day"></i> ${esc(when)}` +
-        (isToday ? '<span class="em-today-badge">اليوم</span>' : '') + '</div>' +
-      '<button type="button" class="em-day-arrow" id="emDayNext" aria-label="اليوم التالي" title="اليوم التالي"><i class="fas fa-chevron-left"></i></button>' +
-      (isToday ? '' : '<button type="button" class="em-day-jump" id="emDayToday">العودة لليوم</button>') +
-    '</div>';
-
-    if (!onDuty.length) {
-      return '<div class="em-today none">' + nav +
-        '<div class="em-today-empty"><i class="fas fa-user-slash"></i>' +
-          `<b>لا أحد من المسؤولين مناوب ${isToday ? 'اليوم' : 'هذا اليوم'}</b>` +
-          '<span>تواصل مع أيٍّ منهم من القائمة أدناه.</span></div></div>';
-    }
-
-    return '<div class="em-today">' + nav +
-      `<div class="em-today-label">${isToday ? 'المناوبون اليوم' : 'المناوبون هذا اليوم'} من المسؤولين عن الأدوية</div>` +
-      '<div class="em-today-list">' + onDuty.map(p =>
-        '<div class="em-duty">' +
-          `<div class="em-duty-who"><b>${esc(p.name)}</b>` +
-            `<span class="em-duty-cat"><i class="fas fa-hospital"></i> ${esc(p.category)}</span></div>` +
-          (p.phone
-            ? `<a class="em-call" href="tel:${esc(p.phone.replace(/\s/g, ''))}">` +
-              `<i class="fas fa-phone"></i> ${esc(p.phone)}</a>`
-            : '<span class="em-nophone">لا رقم في اللائحة</span>') +
-        '</div>').join('') +
-      '</div></div>';
-  }
-
-  /**
-   * هل هذا جهاز يستطيع الاتصال فعلاً؟
-   *
-   * `tel:` على الهاتف يفتح لوحة الاتصال، وعلى الحاسوب يذهب إلى FaceTime أو
-   * إلى لا شيء — وهذا ما لا يريده المالك. فعلى الحاسوب يصير زرّ الاتصال نسخاً
-   * للرقم مع إشعار، وعلى الهاتف يتّصل كما يجب.
-   */
-  const canDial = () =>
-    /Android|iPhone|iPad|iPod|Mobile/i.test(global.navigator.userAgent) ||
-    (global.matchMedia && global.matchMedia('(pointer: coarse)').matches);
-
-  function personRow(p) {
-    const clean = (p.phone || '').replace(/\D/g, '');
-    const wa = clean ? (clean.startsWith('0') ? '963' + clean.slice(1) : clean) : '';
-    const tel = (p.phone || '').replace(/\s/g, '');
-
-    return '<div class="em-person">' +
-      `<div class="em-person-n"><b>${esc(p.displayName || p.name)}</b>` +
-        (p.onDutyToday ? '<span class="em-badge">مناوب اليوم</span>' : '') +
-        (p.phone ? `<span class="em-num">${esc(p.phone)}</span>` : '') + '</div>' +
-      (p.phone
-        ? '<div class="em-person-a">' +
-            (wa ? `<a class="em-act wa" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener" ` +
-                  'title="واتساب"><i class="fab fa-whatsapp"></i><span>واتساب</span></a>' : '') +
-            `<a class="em-act call" href="tel:${esc(tel)}" data-tel="${esc(tel)}" title="اتصال">` +
-              '<i class="fas fa-phone"></i><span>اتصال</span></a>' +
-            `<button type="button" class="em-act copy" data-copy="${esc(tel)}" title="نسخ الرقم">` +
-              '<i class="fas fa-copy"></i><span>نسخ</span></button>' +
-          '</div>'
-        : '<span class="em-nophone">لا رقم في اللائحة</span>') +
-    '</div>';
-  }
-
-  /** أزرار الاتصال والنسخ — تُربط بعد كل رسم. */
-  function wirePhoneButtons(host) {
-    host.querySelectorAll('.em-act.copy').forEach(b =>
-      b.addEventListener('click', () => copyNumber(b, b.dataset.copy)));
-
-    // على الحاسوب: الاتصال يصير نسخاً بدل أن يفتح FaceTime
-    if (canDial()) return;
-    host.querySelectorAll('.em-act.call').forEach(a => {
-      a.addEventListener('click', e => {
-        e.preventDefault();
-        copyNumber(a, a.dataset.tel, 'نُسخ — اتصل من هاتفك');
-      });
-      a.title = 'لا يمكن الاتصال من الحاسوب — اضغط لنسخ الرقم';
-    });
-  }
-
   async function copyNumber(btn, num, okText) {
     const span = btn.querySelector('span');
     const original = span ? span.textContent : '';
@@ -278,137 +85,275 @@
     }
   }
 
-  /* ─────────────────────── القراءة من البيانات ─────────────────────── */
-
-  /** رقم المتطوّع واسمه كما في اللائحة — حيّاً لا مكتوباً هنا. */
-  function lookup(app, v) {
-    const model = app && app.rosterModelFor ? app.rosterModelFor(1) : (app && app.residentsModel);
-    if (!model) return {};
-    const r = model.findByNameOrAbbr(v.name) || model.findByNameOrAbbr(v.abbr);
-    return r ? { displayName: r.name, phone: r.phone, abbr: r.abbr || v.abbr } : {};
+  function localClock(now) {
+    const part = Object.fromEntries(damascus.formatToParts(now).map(({type, value}) => [type, value]));
+    const date = part.year + '-' + part.month + '-' + part.day;
+    const elapsed = (Number(part.hour) * 60 + Number(part.minute)) * MINUTE_MS +
+      Number(part.second) * 1000 + now.getMilliseconds();
+    return { date, value: Date.parse(date + 'T00:00:00Z') + elapsed };
   }
 
-  /**
-   * من منهم مناوب اليوم، وما مناوبته.
-   *
-   * يُقرأ من جدول السنة الأولى نفسه الذي تعرضه رزنامة المناوبات — فلا جدول
-   * ثانٍ يُحدَّث على حدة ويفترق عنه.
-   */
-  function dutiesToday(app, iso) {
-    if (!app || !app.oncRows || !app.oncHeaders) return [];
-    const row = app.oncRows.find(r => r.date === iso);
-    if (!row) return [];
+  function parseHours(time) {
+    const clocks = String(time || '').split(' حتى ').map(part =>
+      part.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm|صباحاً|ليلاً)?$/i));
+    if (clocks.length !== 2 || clocks.some(clock => !clock)) return null;
+    // The historical schedule writes its afternoon ward hours without a suffix.
+    return clocks.map(([, hour, minutes = '0', period = 'pm']) =>
+      (Number(hour) % 12 + (/^(pm|ليلاً)$/i.test(period) ? 12 : 0)) * 60 + Number(minutes));
+  }
 
-    const byAbbr = {};
-    VOLUNTEERS.forEach(v => { byAbbr[normAr(v.abbr)] = v; });
+  function displayHour(minutes) {
+    const hour = Math.floor(minutes / 60);
+    return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
+  }
 
-    const out = [];
-    for (let col = 2; col < app.oncHeaders.length; col++) {
-      const cat = app.oncHeaders[col] || '';
-      const cell = (row.row[col] || '').trim();
-      if (!cell) continue;
-      cell.split(/\s*[-–—,،\n\r]\s*/).forEach(piece => {
-        const v = byAbbr[normAr(piece.trim())];
-        if (!v) return;
-        const info = lookup(app, v);
-        out.push({ name: info.displayName || v.name, phone: info.phone || '', category: cat });
+  function scheduleWindow(category, date, holidays) {
+    const table = date >= schedule.SWITCH_DATE ? schedule.ONCALL_SCHEDULE_NEW : schedule.ONCALL_SCHEDULE_OLD;
+    const name = normAr(category || '');
+    const configured = Object.keys(table).find(key => normAr(key) === name);
+    if (!configured) return null;
+    const time = schedule.getCategorySchedule(configured, date, holidays)?.time;
+    const times = parseHours(time);
+    if (!times) return null;
+    const [start, end] = times;
+    const day = Date.parse(date + 'T00:00:00Z');
+    const overnight = end <= start;
+    // Both times belong to the recorded duty date. The finish of an overnight
+    // duty falls on the following morning.
+    return { time: `${displayHour(start)} – ${displayHour(end)}`, overnight,
+      starts: day + start * MINUTE_MS, ends: day + end * MINUTE_MS + (overnight ? DAY_MS : 0) };
+  }
+
+  function volunteerAliases(app) {
+    const people = new Map();
+    const roster = app.rosterModelFor(1);
+    for (const volunteer of VOLUNTEERS) {
+      const person = roster?.findByNameOrAbbr(volunteer.name) || roster?.findByNameOrAbbr(volunteer.abbr);
+      const phone = [person?.phone, person?.phone2].flatMap(value => splitPhones(toAsciiDigits(value || '')))
+        .map(validPhone).find(Boolean) || '';
+      const record = { ...volunteer, phone };
+      for (const alias of [volunteer.abbr, volunteer.name, person?.abbr, person?.name]) {
+        if (alias) people.set(normAr(alias), record);
+      }
+    }
+    return people;
+  }
+
+  function dutiesOnDate(app, date, people = volunteerAliases(app)) {
+    const scheduleData = app.dataset?.oncall || app.yearBundles?.[1]?.oncall;
+    const row = scheduleData?.rows?.find(entry => entry.date === date);
+    if (!row) return null;
+    const duties = [];
+    for (let column = 2; column < scheduleData.headers.length; column++) {
+      const category = scheduleData.headers[column];
+      const volunteers = new Set(splitNames(row.row[column]).map(name => people.get(normAr(name))));
+      volunteers.delete(undefined);
+      if (!volunteers.size) continue;
+      const window = scheduleWindow(category, date, app.annualHolidays);
+      if (!window) continue;
+      for (const person of volunteers) {
+        duties.push({ ...person, category, ...window });
+      }
+    }
+    return duties;
+  }
+
+  function activeDuties(app, now, people = volunteerAliases(app)) {
+    const { date, value } = localClock(now);
+    const previous = dutiesOnDate(app, AUH.dates.addDays(date, -1), people) || [];
+    const today = dutiesOnDate(app, date, people);
+    const active = [];
+    for (const duty of previous.concat(today || [])) {
+      if (value >= duty.starts && value < duty.ends &&
+          !active.some(item => item.name === duty.name && item.category === duty.category)) {
+        active.push(duty);
+      }
+    }
+    return active.length || today ? active : null;
+  }
+
+  function remainingText(milliseconds) {
+    const minutes = Math.ceil(Math.max(0, milliseconds) / MINUTE_MS);
+    const hours = Math.floor(minutes / 60);
+    return (hours ? number.format(hours) + ' ساعة و' : '') + number.format(minutes % 60) + ' دقيقة';
+  }
+
+  function validPhone(value) {
+    const phone = String(value || '').replace(/[^+\d]/g, '');
+    return /^\+?\d{6,16}$/.test(phone) ? phone : '';
+  }
+
+  function canDial() {
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(global.navigator.userAgent) ||
+      Boolean(global.matchMedia?.('(pointer: coarse)').matches);
+  }
+
+  function phoneLinks(phone) {
+    if (!phone) return '<span class="em-nophone">رقم التواصل غير متاح</span>';
+    const international = phone.startsWith('00') ? phone.slice(2) :
+      phone.startsWith('0') ? '963' + phone.slice(1) : phone.replace(/^\+/, '');
+    return '<div class="em-person-a">' +
+      `<a class="em-act call" href="tel:${phone}" data-tel="${phone}"><i class="fas fa-phone" aria-hidden="true"></i><span>اتصال</span></a>` +
+      `<a class="em-act wa" href="https://wa.me/${international}" target="_blank" rel="noopener"><i class="fab fa-whatsapp" aria-hidden="true"></i> واتساب</a>` +
+      `<button class="em-act copy" type="button" data-copy="${phone}"><i class="fas fa-copy" aria-hidden="true"></i><span>نسخ الرقم</span></button>` +
+      '</div>';
+  }
+
+  function dutyCard(person) {
+    return `<li class="em-duty"><div class="em-duty-who"><b>${esc(person.name)}</b>` +
+      `<span class="em-duty-cat"><i class="fas fa-hospital" aria-hidden="true"></i> ${esc(person.category)}</span>` +
+      `<div class="em-duty-hours"><i class="far fa-clock" aria-hidden="true"></i><bdi class="em-shift-time" dir="ltr">${esc(person.time)}</bdi>` +
+      (person.overnight ? '<span>حتى صباح اليوم التالي</span>' : '') + '</div></div>' +
+      `<div class="em-remaining" data-starts="${person.starts}" data-ends="${person.ends}"><span></span><bdi></bdi></div>` +
+      phoneLinks(validPhone(person.phone)) + '</li>';
+  }
+
+  function dutyStatus(clock, start, end) {
+    if (clock < start) return ['الحالة', 'مجدولة'];
+    if (clock >= end) return ['الحالة', 'انتهت'];
+    return ['الوقت المتبقّي', remainingText(end - clock)];
+  }
+
+  function volunteerCard(person, active) {
+    const phone = validPhone(person.phone);
+    return `<li class="em-person"><div class="em-person-n"><b>${esc(person.name)}</b>` +
+      (active ? '<span class="em-badge">مناوب الآن</span>' : '') +
+      (phone ? `<bdi class="em-num" dir="ltr">${phone}</bdi>` : '') + '</div>' +
+      phoneLinks(phone) + '</li>';
+  }
+
+  let lastDuties = '';
+  let lastDirectory = '';
+  let lastMinute;
+  let timer;
+  let selectedDate = null;
+
+  function refreshDuties(app, force = false) {
+    const now = new Date();
+    const minute = Math.floor(now.getTime() / MINUTE_MS);
+    if (!force && minute === lastMinute) return;
+    lastMinute = minute;
+    const today = localClock(now).date;
+    const date = selectedDate || today;
+    const preview = selectedDate !== null;
+    const people = volunteerAliases(app);
+    const active = activeDuties(app, now, people);
+    const duties = preview ? dutiesOnDate(app, date, people) : active;
+    const list = document.getElementById('emDutyList');
+    const signature = JSON.stringify([today, date, preview, duties]);
+    if (signature !== lastDuties) {
+      lastDuties = signature;
+      document.getElementById('emDutyDate').textContent = dayLabel.format(new Date(date + 'T00:00:00Z'));
+      document.getElementById('emTodayBadge').hidden = date !== today;
+      document.getElementById('emDutyHeading').textContent = preview ? 'المناوبون في هذا اليوم · بتوقيت دمشق' : 'المناوبون الآن · بتوقيت دمشق';
+      document.getElementById('emDayToday').hidden = !preview;
+      const entries = duties || [];
+      list.innerHTML = entries.map(dutyCard).join('');
+      const status = document.getElementById('emDutyStatus');
+      const message = duties === null ? 'جدول السنة الأولى غير متاح لهذا اليوم.' :
+        preview ? 'لا توجد مناوبات للمتطوّعين في هذا اليوم.' : 'لا يوجد متطوّع مناوب الآن.';
+      status.hidden = !!entries.length;
+      document.getElementById('emDutyMessage').textContent = entries.length ? '' : message;
+    }
+    const activeAbbrs = new Set((active || []).map(duty => duty.abbr));
+    const directory = VOLUNTEERS.map(volunteer => people.get(normAr(volunteer.abbr)));
+    const directorySignature = JSON.stringify([directory, [...activeAbbrs]]);
+    if (directorySignature !== lastDirectory) {
+      lastDirectory = directorySignature;
+      directory.sort((a, b) => Number(activeAbbrs.has(b.abbr)) - Number(activeAbbrs.has(a.abbr)));
+      document.getElementById('emVolunteerList').innerHTML = directory.map(person => volunteerCard(person, activeAbbrs.has(person.abbr))).join('');
+    }
+    const clock = localClock(now).value;
+    list.querySelectorAll('[data-ends]').forEach(node => {
+      const [label, value] = dutyStatus(clock, Number(node.dataset.starts), Number(node.dataset.ends));
+      node.querySelector('span').textContent = label;
+      node.querySelector('bdi').textContent = value;
+    });
+  }
+
+  function render(app) {
+    const host = document.getElementById('emergMedsHost');
+    if (!host) return;
+    if (!document.getElementById('emDutyList')) {
+      lastDuties = '';
+      lastDirectory = '';
+      const paragraphs = MESSAGE.trim().split(/\n\s*\n/).map(text => `<p>${esc(text)}</p>`).join('');
+      host.innerHTML = '<div class="section-header"><h2><i class="fas fa-kit-medical" aria-hidden="true"></i> الأدوية الإسعافية</h2>' +
+        '<span class="em-sub">مبادرة تطوّعية لتوفير الأدوية الإسعافية من التبرّعات</span></div>' +
+        '<section class="em-today" aria-labelledby="emDutyHeading"><div class="em-today-head">' +
+        '<button class="em-day-arrow" type="button" data-em-day="-1" aria-label="اليوم السابق" title="اليوم السابق"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>' +
+        '<div class="em-today-date"><i class="fas fa-calendar-day" aria-hidden="true"></i> <span id="emDutyDate" aria-live="polite"></span>' +
+        '<span class="em-today-badge" id="emTodayBadge">اليوم</span></div>' +
+        '<button class="em-day-arrow" type="button" data-em-day="1" aria-label="اليوم التالي" title="اليوم التالي"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>' +
+        '<button class="em-day-jump" type="button" data-em-day="today" id="emDayToday" hidden>العودة لليوم</button></div>' +
+        '<h3 class="em-today-label" id="emDutyHeading"></h3>' +
+        '<div class="em-today-empty" id="emDutyStatus" role="status"><i class="fas fa-user-slash" aria-hidden="true"></i><b id="emDutyMessage"></b></div>' +
+        '<ul class="em-today-list" id="emDutyList"></ul></section>' +
+        '<div class="em-grid"><section class="em-card"><h3><i class="fas fa-user-doctor" aria-hidden="true"></i> المتطوّعون من السنة الأولى</h3>' +
+        '<ul class="em-people" id="emVolunteerList"></ul></section>' +
+        '<section class="em-card"><h3><i class="fas fa-hand-holding-heart" aria-hidden="true"></i> ادعم المبادرة</h3>' +
+        '<p class="em-note">المشروع يُموَّل من تبرّعات الزملاء. كل مبلغ — مهما صغر — يُترجَم دواءً في الإسعاف.</p>' +
+        `<div class="em-via"><i class="fas fa-wallet" aria-hidden="true"></i> التبرّع عبر <b>${esc(DONATION.via)}</b></div>` +
+        '<button class="em-btn p" type="button" data-em-donate><i class="fas fa-qrcode" aria-hidden="true"></i> تبرّع — الرمز والكود</button>' +
+        '<h3 class="em-site-heading"><i class="fas fa-globe" aria-hidden="true"></i> موقع المبادرة</h3>' +
+        `<a class="em-btn" href="${SITE}" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square" aria-hidden="true"></i> افتح موقع المبادرة</a>` +
+        '<p class="em-vpn"><i class="fas fa-shield-halved" aria-hidden="true"></i><span>فتح موقع المبادرة من داخل سوريا يحتاج إلى VPN.</span></p></section></div>' +
+        '<section class="em-card em-msg"><h3><i class="fas fa-envelope-open-text" aria-hidden="true"></i> رسالة من المشرفين</h3>' +
+        `<div class="em-msg-body" id="emMsgBody">${paragraphs}</div>` +
+        '<button type="button" class="em-more" data-em-more aria-controls="emMsgBody" aria-expanded="false">' +
+        '<i class="fas fa-chevron-down" aria-hidden="true"></i><span>اقرأ الرسالة كاملة</span></button></section>' +
+        '<dialog class="em-modal-box" id="emDonation" aria-labelledby="emDonationTitle"><form method="dialog">' +
+        '<button class="em-modal-x" type="submit" aria-label="إغلاق" autofocus>&times;</button></form>' +
+        `<h3 id="emDonationTitle"><i class="fas fa-hand-holding-heart" aria-hidden="true"></i> ${esc(DONATION.label)}</h3>` +
+        `<div class="em-via"><i class="fas fa-wallet" aria-hidden="true"></i> التبرّع عبر <b>${esc(DONATION.via)}</b></div>` +
+        `<p class="em-owner">باسم <b>${esc(DONATION.owner)}</b></p>` +
+        `<a class="em-qr" href="${DONATION.image}"><img src="${DONATION.image}" loading="lazy" width="966" height="1280" alt="رمز QR لمحفظة التبرّع عبر شام كاش"></a>` +
+        '<p class="em-code-label">كود المحفظة</p>' +
+        `<div class="em-code-row"><code dir="ltr">${esc(DONATION.code)}</code>` +
+        `<button class="em-btn p sm" type="button" data-copy="${esc(DONATION.code)}"><i class="fas fa-copy" aria-hidden="true"></i><span>نسخ</span></button></div>` +
+        '<p class="em-note em-copy-hint">إذا لم يقرأ التطبيق الرمز، انسخ الكود وألصقه فيه.</p></dialog>';
+      host.addEventListener('click', event => {
+        const button = event.target.closest('button[data-copy]');
+        if (button) copyNumber(button, button.dataset.copy);
+        const call = event.target.closest('a[data-tel]');
+        if (call && !canDial()) {
+          event.preventDefault();
+          copyNumber(call, call.dataset.tel, 'نُسخ — اتصل من هاتفك');
+        }
+        const more = event.target.closest('button[data-em-more]');
+        if (more) {
+          const open = document.getElementById('emMsgBody').classList.toggle('open');
+          more.setAttribute('aria-expanded', String(open));
+          more.querySelector('span').textContent = open ? 'اطوِ الرسالة' : 'اقرأ الرسالة كاملة';
+        }
+        if (event.target.closest('button[data-em-donate]')) {
+          document.getElementById('emDonation').showModal();
+        }
+        const day = event.target.closest('button[data-em-day]');
+        if (day) {
+          if (day.dataset.emDay === 'today') {
+            selectedDate = null;
+            host.querySelector('[data-em-day="-1"]').focus();
+          } else {
+            const current = selectedDate || localClock(new Date()).date;
+            selectedDate = AUH.dates.addDays(current, Number(day.dataset.emDay));
+          }
+          refreshDuties(app, true);
+        }
       });
     }
-    return out;
+    refreshDuties(app, true);
+    if (timer) clearInterval(timer);
+    timer = setInterval(() => {
+      if (app.activeTab !== 'emergmeds') { clearInterval(timer); timer = null; return; }
+      refreshDuties(app);
+    }, 1000);
   }
 
-  /* ─────────────────────────── التبرّع ─────────────────────────── */
-
-  function openDonation() {
-    let m = document.getElementById('emDonModal');
-    if (m) m.remove();
-
-    m = document.createElement('div');
-    m.id = 'emDonModal';
-    m.className = 'em-modal';
-    m.innerHTML =
-      '<div class="em-modal-box">' +
-        '<button type="button" class="em-modal-x" title="إغلاق">&times;</button>' +
-        `<h3><i class="fas fa-hand-holding-heart"></i> ${esc(DONATION.label)}</h3>` +
-        (DONATION.via ? `<div class="em-via"><i class="fas fa-wallet"></i> التبرّع عبر <b>${esc(DONATION.via)}</b></div>` : '') +
-        (DONATION.owner ? `<p class="em-owner">باسم <b>${esc(DONATION.owner)}</b></p>` : '') +
-        '<div class="em-qr" id="emQr"></div>' +
-        '<div class="em-code-label">كود المحفظة</div>' +
-        '<div class="em-code-row">' +
-          `<code id="emCode">${esc(DONATION.code)}</code>` +
-          '<button type="button" class="em-btn p sm" id="emCopy"><i class="fas fa-copy"></i> نسخ</button>' +
-        '</div>' +
-        '<p class="em-note" style="margin-top:12px">إن لم يقرأ التطبيقُ الرمزَ، انسخ الكود وألصقه فيه.</p>' +
-      '</div>';
-    document.body.appendChild(m);
-
-    const close = () => m.remove();
-    m.querySelector('.em-modal-x').addEventListener('click', close);
-    m.addEventListener('click', e => { if (e.target === m) close(); });
-    document.addEventListener('keydown', function onEsc(e) {
-      if (e.key === 'Escape') { close(); document.removeEventListener('keydown', onEsc); }
-    });
-
-    drawQr(DONATION.code);
-
-    document.getElementById('emCopy').addEventListener('click', async () => {
-      const btn = document.getElementById('emCopy');
-      try {
-        await navigator.clipboard.writeText(DONATION.code);
-        btn.innerHTML = '<i class="fas fa-check"></i> نُسخ';
-      } catch (e) {
-        // الحافظة تُرفض على http أو في متصفّح قديم — التحديد اليدوي يبقى ممكناً
-        const r = document.createRange();
-        r.selectNode(document.getElementById('emCode'));
-        getSelection().removeAllRanges();
-        getSelection().addRange(r);
-        btn.innerHTML = '<i class="fas fa-hand-pointer"></i> حُدِّد — انسخه';
-      }
-      setTimeout(() => { btn.innerHTML = '<i class="fas fa-copy"></i> نسخ'; }, 2200);
-    });
+  function isVolunteer(name, abbr) {
+    return VOLUNTEERS.some(volunteer =>
+      AUH.text.exactNameMatch(volunteer.name, name) || AUH.text.exactNameMatch(volunteer.abbr, abbr));
   }
 
-  /**
-   * رمز QR يُرسم في المتصفّح من النصّ نفسه.
-   *
-   * لا صورة مرفوعة: لو رُفعت صورة لتغيّر الرمز كلّما تغيّر رقم الحساب، وصار
-   * تحديثه يحتاج تصميماً. وهنا يكفي تبديل سطر `DONATION.code` أعلاه.
-   */
-  function drawQr(text) {
-    const box = document.getElementById('emQr');
-    if (!box || !text) return;
-
-    // صورة الرمز من التطبيق نفسه إن وُجدت — أوثق من أي رمز نرسمه نحن
-    if (DONATION.image) {
-      const img = new Image();
-      img.alt = 'رمز التبرّع';
-      img.onload  = () => { box.innerHTML = ''; box.appendChild(img); };
-      img.onerror = () => generate(text, box);
-      box.innerHTML = '<div class="em-note"><i class="fas fa-spinner fa-spin"></i> جاري تحضير الرمز…</div>';
-      img.src = DONATION.image;
-      return;
-    }
-    generate(text, box);
-  }
-
-  function generate(text, box) {
-    const make = () => {
-      box.innerHTML = '';
-      try {
-        new global.QRCode(box, { text, width: 200, height: 200, correctLevel: global.QRCode.CorrectLevel.M });
-      } catch (e) {
-        box.innerHTML = '<div class="em-note">تعذّر رسم الرمز — انسخ الكود أدناه.</div>';
-      }
-    };
-    if (global.QRCode) { make(); return; }
-
-    box.innerHTML = '<div class="em-note"><i class="fas fa-spinner fa-spin"></i> جاري تحضير الرمز…</div>';
-    const s = document.createElement('script');
-    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
-    s.onload = make;
-    s.onerror = () => { box.innerHTML = '<div class="em-note">تعذّر تحميل مولّد الرمز — انسخ الكود أدناه.</div>'; };
-    document.head.appendChild(s);
-  }
-
-  AUH.views.emergMeds = { render };
+  AUH.views.emergMeds = { render, isVolunteer };
 })(typeof window !== 'undefined' ? window : globalThis);

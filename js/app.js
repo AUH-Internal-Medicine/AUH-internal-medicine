@@ -259,7 +259,7 @@
        * رسمِه تَحمي نفسَها ببصمةٍ داخلية فلا تُعيد بناءَ النموذجِ على مَن
        * يكتب فيه.
        */
-      const ALWAYS_FRESH = ['survey12'];
+      const ALWAYS_FRESH = ['survey12', 'survey01', 'emergmeds'];
       if (!opts.force && ALWAYS_FRESH.indexOf(tabId) < 0 && !this._dirtyTabs.has(tabId)) return;
       this._dirtyTabs.delete(tabId);
 
@@ -293,6 +293,12 @@
           break;
         case 'survey12':
           if (AUH.views.surveyForm) AUH.views.surveyForm.render();
+          break;
+        case 'survey01':
+          AUH.views.januarySurvey.render();
+          break;
+        case 'emergmeds':
+          AUH.views.emergMeds.render(this);
           break;
         case 'qa':
           this.renderQA();

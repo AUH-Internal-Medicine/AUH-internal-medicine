@@ -65,6 +65,9 @@
       survey: '1_GZlYCJRAeQlpCnsv9zzMM7HCANNVi2hFmaEM1l0kQ4'
     },
 
+    /** تطبيق الويب لاستبيان كانون الثاني ٢٠٢٧. */
+    januarySurvey: { endpoint: 'https://script.google.com/macros/s/AKfycbzYPskdySmCEJLw9enxOLIXJdLNWoRU8iHmkKHMXdeMhbnvyZGNo8faUuYBtUDeDu6m/exec' },
+
     /**
      * استبيانُ الشهر داخلَ الموقع — تبويبُ «استبيان شهر ١٢».
      *
@@ -236,12 +239,14 @@
     // إظهارُه 2026-11-20 لإطلاق استبيان شهر 12 (كان مخفياً منذ 2026-11-07
     // أيّامَ استبيان شهر 11، بعد أن أُغلق بابُ تعبئته).
     { id: 'survey12', icon: '<i class="fas fa-clipboard-question"></i>', label: 'استبيان شهر 12', highlight: 'survey', hidden: true },
+    { id: 'survey01', icon: '<i class="fas fa-clipboard-question"></i>', label: 'استبيان شهر 1', highlight: 'january', hidden: !CONFIG.januarySurvey.endpoint },
     // تبديل المناوبات — صفحةٌ منفصلة (`swap.html`) لا تبويبٌ داخل هذه
     // الصفحة، فلها `href` بدل `id` فعليّ في التوجيه: `buildNav()` في
     // `views/layout.js` يرسمها رابطاً `<a>` لا زرّ `<button data-tab>`،
     // و`setupTabs()` في `app.js` يستثنيها من مستمع `.nav-btn[data-tab]`
     // (لولا ذلك لفسد `activeTab` المحفوظ إلى النصّ الحرفي "undefined").
     { id: 'swap', href: 'swap.html', icon: '<i class="fas fa-right-left"></i>', label: 'تبديل المناوبات', highlight: 'swap' },
+    { id: 'emergmeds', icon: '<i class="fas fa-kit-medical"></i>', label: 'الأدوية الإسعافية', highlight: 'emergmeds' },
     { id: 'lectures', icon: '<i class="fas fa-calendar-check"></i>', label: 'رزنامة المحاضرات', hidden: true },
     { id: 'shifts', icon: '<i class="fas fa-clipboard-list"></i>', label: 'الفروز' },
     { id: 'oncall', icon: '<i class="fas fa-calendar-days"></i>', label: 'المناوبات' },

@@ -308,6 +308,7 @@
     this.currentMyInfo = r;
 
     const allOncalls = [];
+    const isFirstYear = this.yearForTab('myinfo') === 1;
     for (const onc of this.oncRows) {
       for (let col = 2; col < this.oncHeaders.length; col++) {
         const cc = (onc.row[col] || '').trim();
@@ -320,6 +321,15 @@
 
         const cn = this.oncHeaders[col] || 'أخرى';
         const colleagues = this.getColleaguesForDateCategory(onc.date, cn, r.abbr);
+        let team = 0;
+        if (this.teamedCategory(cn, isFirstYear) && /نهاري|ليلي/.test(normAr(cn))) {
+          const assigned = this.buildOncallCategoriesForDate(onc.date, [onc], this.oncHeaders, 1)[cn] || [];
+          if (assigned.length) {
+            const teams = this.rebalanceNightInternalTeams(cn, this.splitIntoTeams(assigned, 3));
+            team = teams.findIndex(members => members.some(person =>
+              exactNameMatch(person.abbr, r.abbr) || exactNameMatch(person.name, r.name))) + 1;
+          }
+        }
 
         const schedule = this.getCategorySchedule(cn, onc.date);
         const year2Colleagues = this.getYear2ColleaguesForDate(onc.date, cn);
@@ -328,6 +338,7 @@
           day: onc.day || getDayName(onc.date),
           dayIdx: getDayIndex(onc.date),
           cat: cn,
+          team,
           colleagues,
           year2Colleagues,
           schedule
@@ -451,6 +462,7 @@
         const rowId = `myInfoOncall-${o.date}-${idx}`.replace(/[^a-zA-Z0-9_-]/g, '_');
         h += `<div class="oncall-info-row${we ? ' holiday' : ''}${isPast ? ' past done' : ''}" id="${rowId}" data-oncall-date="${o.date}"><div class="oc-header"><span class="oc-date${we ? ' weekend' : ''}">${we ? '<span class="day-dot holiday"></span>' : ''}<i class="fas fa-calendar-day"></i> ${o.date} - ${o.day}${we ? '<span class="oncall-holiday-badge">عطلة</span>' : ''}</span><span class="oc-type">${o.cat}${isPast ? ' <span class="oncall-done-badge"><i class="fas fa-check"></i> تم</span>' : ''}</span></div>`;
         if (sch && (sch.time || sch.duration)) h += `<div class="myinfo-oncall-meta${sch.isHoliday ? ' holiday' : ''}"><span><i class="fas fa-clock"></i> ${sch.time || '-'}</span><span><i class="fas fa-hourglass-half"></i> ${sch.duration || '-'}</span></div>`;
+        if (o.team) h += `<div class="myinfo-emergency-team"><i class="fas fa-people-group" aria-hidden="true"></i> فريق ${o.team}</div>`;
         if (o.colleagues.length) h += `<div class="colleague-row"><span class="cl-label"><i class="fas fa-users"></i> الزملاء:</span><span class="cl-names">${o.colleagues.map((c, i) => `${i > 0 ? '<span class="cl-sep"> - </span>' : ''}${mcn(c.name, c.phone, c.abbr, c.phone2)}`).join('')}</span></div>`;
         if (o.year2Colleagues && o.year2Colleagues.length) h += `<div class="colleague-row colleague-row-y2"><span class="cl-label"><i class="fas fa-user-graduate"></i> السنة الثانية:</span><span class="cl-names">${o.year2Colleagues.map((n, i) => `${i > 0 ? '<span class="cl-sep"> - </span>' : ''}${this.escapeHtml(n)}`).join('')}</span></div>`;
         h += '</div>';

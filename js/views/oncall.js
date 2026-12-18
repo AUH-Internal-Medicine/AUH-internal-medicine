@@ -18,12 +18,18 @@
   const splitCache = new Map();
   const splitPending = new Set();
 
+  function volunteerBadge(name, abbr) {
+    return AUH.views.emergMeds?.isVolunteer(name, abbr)
+      ? '<span class="oncall-meds-badge" title="متطوّع الأدوية الإسعافية" aria-label="متطوّع الأدوية الإسعافية"><i class="fas fa-kit-medical" aria-hidden="true"></i></span>'
+      : '';
+  }
+
   function splitAnnotation(split) {
     return `<span class="oncall-split-periods">${shiftSplits.periods(split.first, split.second).map(period => (
       `<span class="oncall-split-period">
         <span class="oncall-split-period-label">${period.label}</span>
         <bdi class="oncall-split-time">${period.time}</bdi>
-        <strong class="oncall-split-doctor">${escapeHtml(period.name)}</strong>
+        <strong class="oncall-split-doctor">${escapeHtml(period.name)}${volunteerBadge(period.name)}</strong>
       </span>`
     )).join('')}</span>`;
   }
@@ -585,7 +591,8 @@
       ) : [];
       const nameTag = n => {
         const split = splits.find(item => normAr(item.owner) === normAr(n.resAbbr));
-        const owner = `<span class="oncall-name-tag">${mcn(n.name, n.phone, n.resAbbr, n.phone2)}</span>`;
+        const medic = isYear1 ? volunteerBadge(n.name, n.resAbbr) : '';
+        const owner = `<span class="oncall-name-tag${medic ? ' oncall-meds-volunteer' : ''}">${mcn(n.name, n.phone, n.resAbbr, n.phone2)}${medic}</span>`;
         if (!split) return owner;
         return `<span class="oncall-split-owner">
           <span class="oncall-split-heading">
