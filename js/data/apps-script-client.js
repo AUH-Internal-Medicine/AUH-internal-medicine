@@ -86,16 +86,18 @@
     }
 
     /** إرسالٌ بلا قراءةِ جواب. `text/plain` مقصودٌ — يَمنع الـpreflight الذي لا يُجيبه Apps Script. */
-    function post(body) {
+    function post(body, opaque = false) {
       const url = String(getEndpoint() || '').trim();
       if (!url) return Promise.reject(new Error('لم يُضبط رابطُ الخدمة.'));
 
       return global.fetch(url, {
+        ...(opaque ? { mode: 'no-cors', credentials: 'omit' } : {}),
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(body),
         redirect: 'follow'
       }).then(res => {
+        if (opaque) return null;
         return res.text().then(t => { try { return JSON.parse(t); } catch (err) { return null; } },
                                () => null);
       }, err => {
@@ -109,18 +111,26 @@
      * ضدّ النشرة الحيّة)، والترويسة `Access-Control-Allow-Origin: *` قائمةٌ على
      * رابط التحويل (302) النهائيّ أيضاً لا على أوّل ردٍّ فقط.
      */
-    function pollFetch(nonce, timeoutMs) {
+    function readJson(params, timeoutMs) {
       const url = String(getEndpoint() || '').trim();
       if (!url) return Promise.reject(new Error('لم يُضبط رابطُ الخدمة.'));
 
-      const qs = 'action=poll&nonce=' + encodeURIComponent(nonce) + '&_=' + Date.now();
+      const qs = Object.entries({...params, _: Date.now()})
+        .map(([key, value]) => encodeURIComponent(key) + '=' + encodeURIComponent(value)).join('&');
       const controller = (typeof global.AbortController === 'function') ? new global.AbortController() : null;
       const timer = controller ? global.setTimeout(() => controller.abort(), timeoutMs || 15000) : null;
 
-      return global.fetch(url + '?' + qs, { method: 'GET', redirect: 'follow', signal: controller && controller.signal })
-        .then(res => res.text())
-        .then(t => { if (timer) global.clearTimeout(timer); try { return JSON.parse(t); } catch (err) { return {}; } })
-        .catch(err => { if (timer) global.clearTimeout(timer); throw new Error('تعذّر الوصول إلى الخادم. (' + (err && err.message ? err.message : err) + ')'); });
+      return global.fetch(url + '?' + qs, { method: 'GET', redirect: 'follow', signal: controller?.signal })
+        .then(res => {
+          if (res.ok === false) throw new Error('HTTP ' + res.status);
+          return res.text().then(JSON.parse);
+        })
+        .catch(() => { throw new Error('تعذّر الوصول إلى الخادم.'); })
+        .finally(() => { if (timer) global.clearTimeout(timer); });
+    }
+
+    function read(params, timeoutMs) {
+      return readJson(params, timeoutMs).catch(() => jsonp(params, timeoutMs));
     }
 
     /**
@@ -144,9 +154,10 @@
       const timeoutMs = o.timeoutMs || 15000;
 
       let i = 0;
+      const params = { action: 'poll', nonce };
       const attempt = () => (i % 2 === 0)
-        ? pollFetch(nonce, timeoutMs)
-        : jsonp({ action: 'poll', nonce: nonce }, timeoutMs);
+        ? readJson(params, timeoutMs)
+        : jsonp(params, timeoutMs);
 
       const once = () => attempt()
         .then(d => {
@@ -165,6 +176,12 @@
     function postAndPoll(action, payload, pollOpts) {
       const nonce = newId();
       const body = Object.assign({ action: action, nonce: nonce }, payload || {});
+      if (pollOpts?.backgroundPost) {
+        // The redirected POST may never be readable. Poll independently for the
+        // same nonce without retrying the write or relying on a browser cookie.
+        post(body, true).catch(() => {});
+        return poll(nonce, pollOpts);
+      }
       return post(body).then(result => {
         if (result && result.state && result.state !== 'pending') return result;
         return poll(nonce, pollOpts);
@@ -174,7 +191,7 @@
       });
     }
 
-    return { newId, jsonp, post, poll, postAndPoll };
+    return { newId, jsonp, post, read, poll, postAndPoll };
   }
 
   AUH.data = AUH.data || {};

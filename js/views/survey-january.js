@@ -5,7 +5,7 @@
   const AUH = global.AUH;
   const { escapeHtml: esc, smartSearch, toAsciiDigits } = AUH.text;
   const client = AUH.data.appsScriptClient.createClient(() => AUH.config.januarySurvey.endpoint);
-  const request = (action, input) => client.postAndPoll(action, input, { tries: 24, gapMs: 750, timeoutMs: 5000 });
+  const oldDeployment = 'نسخة تطبيق الاستبيان المنشورة قديمة. يُرجى تحديث نشر Apps Script.';
   const el = id => document.getElementById(id);
   const state = { email: '', session: '', profile: null, answers: null, saved: false };
   const editKey = email => 'auh_january_2027_edit:' + email.toLowerCase();
@@ -14,6 +14,22 @@
   });
   let deadlineTimer;
   let deadlineCheck;
+
+  async function request(action, input) {
+    let result;
+    try {
+      result = await client.postAndPoll(action, input, { backgroundPost: true, tries: 10, gapMs: 1000, timeoutMs: 3500 });
+    } catch (error) {
+      const status = await client.read({action: 'status'}, 2500).catch(() => null);
+      if (!status) throw new Error('تعذّر فتح تطبيق الاستبيان. تحقّق من الاتصال أو اطلب من المسؤول فحص رابط النشر وصلاحية الوصول.');
+      if (status.protocol !== 'january-email-v2') throw new Error(oldDeployment);
+      if (status.state === 'error') throw new Error(status.message);
+      if (status.closed) return { code: 'closed', ...status };
+      throw new Error('تطبيق الاستبيان متاح، لكن لم يصل تأكيد الطلب. حاول مجدداً.');
+    }
+    if (result.code === 'unsupported_action' || result.message === 'طلب غير معروف.') throw new Error(oldDeployment);
+    return result;
+  }
 
   function banner(message) {
     el('janStatus').textContent = message;
@@ -39,7 +55,7 @@
 
   function refreshDeadline() {
     if (deadlineCheck) return;
-    deadlineCheck = client.jsonp({action: 'status'}, 5000).then(result => {
+    deadlineCheck = client.read({action: 'status'}, 3500).then(result => {
       if (result.state !== 'ok' || typeof result.closed !== 'boolean') return;
       showDeadline(result);
       global.clearTimeout(deadlineTimer);

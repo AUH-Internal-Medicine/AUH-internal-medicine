@@ -158,18 +158,12 @@
     return duties;
   }
 
-  function activeDuties(app, now, people = volunteerAliases(app)) {
-    const { date, value } = localClock(now);
-    const previous = dutiesOnDate(app, AUH.dates.addDays(date, -1), people) || [];
-    const today = dutiesOnDate(app, date, people);
-    const active = [];
-    for (const duty of previous.concat(today || [])) {
-      if (value >= duty.starts && value < duty.ends &&
-          !active.some(item => item.name === duty.name && item.category === duty.category)) {
-        active.push(duty);
-      }
-    }
-    return active.length || today ? active : null;
+  function liveRoster(app, clock, people) {
+    const active = duties => duties?.filter(duty => clock.value >= duty.starts && clock.value < duty.ends) ?? null;
+    const yesterday = AUH.dates.addDays(clock.date, -1);
+    const overnight = active(dutiesOnDate(app, yesterday, people));
+    if (overnight?.length) return { date: yesterday, duties: overnight };
+    return { date: clock.date, duties: active(dutiesOnDate(app, clock.date, people)) };
   }
 
   function remainingText(milliseconds) {
@@ -188,7 +182,13 @@
       Boolean(global.matchMedia?.('(pointer: coarse)').matches);
   }
 
-  function phoneLinks(phone) {
+  function phoneLinks(phone, available = true) {
+    if (!available) {
+      return '<div class="em-person-a" aria-label="التواصل متاح أثناء المناوبة">' +
+        '<button class="em-act" type="button" disabled>اتصال</button>' +
+        '<button class="em-act" type="button" disabled>واتساب</button>' +
+        '<button class="em-act" type="button" disabled>نسخ الرقم</button></div>';
+    }
     if (!phone) return '<span class="em-nophone">رقم التواصل غير متاح</span>';
     const international = phone.startsWith('00') ? phone.slice(2) :
       phone.startsWith('0') ? '963' + phone.slice(1) : phone.replace(/^\+/, '');
@@ -199,13 +199,13 @@
       '</div>';
   }
 
-  function dutyCard(person) {
-    return `<li class="em-duty"><div class="em-duty-who"><b>${esc(person.name)}</b>` +
+  function dutyCard(person, available) {
+    return `<li class="em-duty"><div class="em-duty-who"><b>${available ? esc(person.name) : 'التواصل أثناء المناوبة'}</b>` +
       `<span class="em-duty-cat"><i class="fas fa-hospital" aria-hidden="true"></i> ${esc(person.category)}</span>` +
       `<div class="em-duty-hours"><i class="far fa-clock" aria-hidden="true"></i><bdi class="em-shift-time" dir="ltr">${esc(person.time)}</bdi>` +
       (person.overnight ? '<span>حتى صباح اليوم التالي</span>' : '') + '</div></div>' +
       `<div class="em-remaining" data-starts="${person.starts}" data-ends="${person.ends}"><span></span><bdi></bdi></div>` +
-      phoneLinks(validPhone(person.phone)) + '</li>';
+      phoneLinks(available ? validPhone(person.phone) : '', available) + '</li>';
   }
 
   function dutyStatus(clock, start, end) {
@@ -214,12 +214,30 @@
     return ['الوقت المتبقّي', remainingText(end - clock)];
   }
 
-  function volunteerCard(person, active) {
+  function volunteerCard(person) {
     const phone = validPhone(person.phone);
     return `<li class="em-person"><div class="em-person-n"><b>${esc(person.name)}</b>` +
-      (active ? '<span class="em-badge">مناوب الآن</span>' : '') +
+      '<span class="em-badge">مناوب الآن</span>' +
       (phone ? `<bdi class="em-num" dir="ltr">${phone}</bdi>` : '') + '</div>' +
       phoneLinks(phone) + '</li>';
+  }
+
+  function openDonation(dialog) {
+    if (dialog.hasAttribute('open')) return;
+    const image = dialog.querySelector('#emDonationQr');
+    const qrError = dialog.querySelector('#emDonationQrError');
+    // Keep the modal outside the dashboard tab's content-visibility container.
+    if (dialog.parentElement !== document.body) document.body.appendChild(dialog);
+    if (!image.hasAttribute('src') || !qrError.hidden) {
+      qrError.hidden = true;
+      image.hidden = false;
+      image.src = DONATION.image;
+    }
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else {
+      dialog.setAttribute('open', '');
+      dialog.querySelector('[data-em-close]').focus();
+    }
   }
 
   let lastDuties = '';
@@ -233,39 +251,42 @@
     const minute = Math.floor(now.getTime() / MINUTE_MS);
     if (!force && minute === lastMinute) return;
     lastMinute = minute;
-    const today = localClock(now).date;
-    const date = selectedDate || today;
+    const clock = localClock(now);
     const preview = selectedDate !== null;
     const people = volunteerAliases(app);
-    const active = activeDuties(app, now, people);
-    const duties = preview ? dutiesOnDate(app, date, people) : active;
+    const live = liveRoster(app, clock, people);
+    const date = selectedDate || live.date;
+    const duties = preview ? dutiesOnDate(app, date, people) : live.duties;
+    const entries = (duties || []).map(duty => ({ duty,
+      available: date === live.date && clock.value >= duty.starts && clock.value < duty.ends }));
     const list = document.getElementById('emDutyList');
-    const signature = JSON.stringify([today, date, preview, duties]);
+    const signature = JSON.stringify([clock.date, date, preview, duties === null, entries]);
     if (signature !== lastDuties) {
       lastDuties = signature;
-      document.getElementById('emDutyDate').textContent = dayLabel.format(new Date(date + 'T00:00:00Z'));
-      document.getElementById('emTodayBadge').hidden = date !== today;
+      const dateLabel = document.getElementById('emDutyDate');
+      dateLabel.dataset.date = date;
+      dateLabel.textContent = dayLabel.format(new Date(date + 'T00:00:00Z'));
+      const badge = document.getElementById('emTodayBadge');
+      badge.hidden = preview && date !== clock.date;
+      badge.textContent = !preview && date !== clock.date ? 'مناوبة مستمرّة' : 'اليوم';
       document.getElementById('emDutyHeading').textContent = preview ? 'المناوبون في هذا اليوم · بتوقيت دمشق' : 'المناوبون الآن · بتوقيت دمشق';
       document.getElementById('emDayToday').hidden = !preview;
-      const entries = duties || [];
-      list.innerHTML = entries.map(dutyCard).join('');
+      list.innerHTML = entries.map(({duty, available}) => dutyCard(duty, available)).join('');
       const status = document.getElementById('emDutyStatus');
       const message = duties === null ? 'جدول السنة الأولى غير متاح لهذا اليوم.' :
         preview ? 'لا توجد مناوبات للمتطوّعين في هذا اليوم.' : 'لا يوجد متطوّع مناوب الآن.';
       status.hidden = !!entries.length;
       document.getElementById('emDutyMessage').textContent = entries.length ? '' : message;
     }
-    const activeAbbrs = new Set((active || []).map(duty => duty.abbr));
-    const directory = VOLUNTEERS.map(volunteer => people.get(normAr(volunteer.abbr)));
-    const directorySignature = JSON.stringify([directory, [...activeAbbrs]]);
+    const directory = [...new Map((live.duties || []).map(duty => [duty.abbr, duty])).values()];
+    const directorySignature = JSON.stringify(directory);
     if (directorySignature !== lastDirectory) {
       lastDirectory = directorySignature;
-      directory.sort((a, b) => Number(activeAbbrs.has(b.abbr)) - Number(activeAbbrs.has(a.abbr)));
-      document.getElementById('emVolunteerList').innerHTML = directory.map(person => volunteerCard(person, activeAbbrs.has(person.abbr))).join('');
+      document.getElementById('emVolunteerList').innerHTML = directory.map(volunteerCard).join('');
+      document.getElementById('emVolunteerStatus').textContent = directory.length ? '' : 'لا يوجد متطوّع مناوب الآن.';
     }
-    const clock = localClock(now).value;
     list.querySelectorAll('[data-ends]').forEach(node => {
-      const [label, value] = dutyStatus(clock, Number(node.dataset.starts), Number(node.dataset.ends));
+      const [label, value] = dutyStatus(clock.value, Number(node.dataset.starts), Number(node.dataset.ends));
       node.querySelector('span').textContent = label;
       node.querySelector('bdi').textContent = value;
     });
@@ -285,12 +306,12 @@
         '<div class="em-today-date"><i class="fas fa-calendar-day" aria-hidden="true"></i> <span id="emDutyDate" aria-live="polite"></span>' +
         '<span class="em-today-badge" id="emTodayBadge">اليوم</span></div>' +
         '<button class="em-day-arrow" type="button" data-em-day="1" aria-label="اليوم التالي" title="اليوم التالي"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>' +
-        '<button class="em-day-jump" type="button" data-em-day="today" id="emDayToday" hidden>العودة لليوم</button></div>' +
+        '<button class="em-day-jump" type="button" data-em-day="today" id="emDayToday" hidden>العودة للمناوبين الآن</button></div>' +
         '<h3 class="em-today-label" id="emDutyHeading"></h3>' +
         '<div class="em-today-empty" id="emDutyStatus" role="status"><i class="fas fa-user-slash" aria-hidden="true"></i><b id="emDutyMessage"></b></div>' +
         '<ul class="em-today-list" id="emDutyList"></ul></section>' +
         '<div class="em-grid"><section class="em-card"><h3><i class="fas fa-user-doctor" aria-hidden="true"></i> المتطوّعون من السنة الأولى</h3>' +
-        '<ul class="em-people" id="emVolunteerList"></ul></section>' +
+        '<p class="em-note" id="emVolunteerStatus"></p><ul class="em-people" id="emVolunteerList"></ul></section>' +
         '<section class="em-card"><h3><i class="fas fa-hand-holding-heart" aria-hidden="true"></i> ادعم المبادرة</h3>' +
         '<p class="em-note">المشروع يُموَّل من تبرّعات الزملاء. كل مبلغ — مهما صغر — يُترجَم دواءً في الإسعاف.</p>' +
         `<div class="em-via"><i class="fas fa-wallet" aria-hidden="true"></i> التبرّع عبر <b>${esc(DONATION.via)}</b></div>` +
@@ -302,16 +323,39 @@
         `<div class="em-msg-body" id="emMsgBody">${paragraphs}</div>` +
         '<button type="button" class="em-more" data-em-more aria-controls="emMsgBody" aria-expanded="false">' +
         '<i class="fas fa-chevron-down" aria-hidden="true"></i><span>اقرأ الرسالة كاملة</span></button></section>' +
-        '<dialog class="em-modal-box" id="emDonation" aria-labelledby="emDonationTitle"><form method="dialog">' +
-        '<button class="em-modal-x" type="submit" aria-label="إغلاق" autofocus>&times;</button></form>' +
+        '<dialog class="em-modal-box" id="emDonation" aria-labelledby="emDonationTitle">' +
+        '<button class="em-modal-x" type="button" data-em-close aria-label="إغلاق" autofocus>&times;</button>' +
         `<h3 id="emDonationTitle"><i class="fas fa-hand-holding-heart" aria-hidden="true"></i> ${esc(DONATION.label)}</h3>` +
         `<div class="em-via"><i class="fas fa-wallet" aria-hidden="true"></i> التبرّع عبر <b>${esc(DONATION.via)}</b></div>` +
         `<p class="em-owner">باسم <b>${esc(DONATION.owner)}</b></p>` +
-        `<a class="em-qr" href="${DONATION.image}"><img src="${DONATION.image}" loading="lazy" width="966" height="1280" alt="رمز QR لمحفظة التبرّع عبر شام كاش"></a>` +
+        `<a class="em-qr" href="${DONATION.image}"><img id="emDonationQr" width="966" height="1280" alt="رمز QR لمحفظة التبرّع عبر شام كاش"></a>` +
+        '<p class="em-note" id="emDonationQrError" role="status" hidden>تعذّر عرض رمز التبرّع. يمكنك نسخ كود المحفظة أدناه.</p>' +
         '<p class="em-code-label">كود المحفظة</p>' +
         `<div class="em-code-row"><code dir="ltr">${esc(DONATION.code)}</code>` +
         `<button class="em-btn p sm" type="button" data-copy="${esc(DONATION.code)}"><i class="fas fa-copy" aria-hidden="true"></i><span>نسخ</span></button></div>` +
         '<p class="em-note em-copy-hint">إذا لم يقرأ التطبيق الرمز، انسخ الكود وألصقه فيه.</p></dialog>';
+      const dialog = document.getElementById('emDonation');
+      const qr = dialog.querySelector('#emDonationQr');
+      qr.addEventListener('error', () => {
+        qr.hidden = true;
+        dialog.querySelector('#emDonationQrError').hidden = false;
+      });
+      const restoreDonation = () => {
+        host.appendChild(dialog);
+        host.querySelector('[data-em-donate]')?.focus();
+      };
+      dialog.addEventListener('close', restoreDonation);
+      dialog.addEventListener('click', event => {
+        const button = event.target.closest('button[data-copy]');
+        if (button) copyNumber(button, button.dataset.copy);
+        if (event.target.closest('[data-em-close]')) {
+          if (typeof dialog.close === 'function') dialog.close();
+          else {
+            dialog.removeAttribute('open');
+            restoreDonation();
+          }
+        }
+      });
       host.addEventListener('click', event => {
         const button = event.target.closest('button[data-copy]');
         if (button) copyNumber(button, button.dataset.copy);
@@ -326,16 +370,14 @@
           more.setAttribute('aria-expanded', String(open));
           more.querySelector('span').textContent = open ? 'اطوِ الرسالة' : 'اقرأ الرسالة كاملة';
         }
-        if (event.target.closest('button[data-em-donate]')) {
-          document.getElementById('emDonation').showModal();
-        }
+        if (event.target.closest('button[data-em-donate]')) openDonation(dialog);
         const day = event.target.closest('button[data-em-day]');
         if (day) {
           if (day.dataset.emDay === 'today') {
             selectedDate = null;
             host.querySelector('[data-em-day="-1"]').focus();
           } else {
-            const current = selectedDate || localClock(new Date()).date;
+            const current = document.getElementById('emDutyDate').dataset.date;
             selectedDate = AUH.dates.addDays(current, Number(day.dataset.emDay));
           }
           refreshDuties(app, true);
