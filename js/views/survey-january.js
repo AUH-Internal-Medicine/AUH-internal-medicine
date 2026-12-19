@@ -1,4 +1,4 @@
-/** January 2027 survey. The browser keeps the private key used to reopen a response. */
+/** January 2027 survey. Sign-in loads the latest response for the entered email. */
 (function (global) {
   'use strict';
 
@@ -8,7 +8,6 @@
   const oldDeployment = 'نسخة تطبيق الاستبيان المنشورة قديمة. يُرجى تحديث نشر Apps Script.';
   const el = id => document.getElementById(id);
   const state = { email: '', session: '', profile: null, answers: null, saved: false };
-  const editKey = email => 'auh_january_2027_edit:' + email.toLowerCase();
   const deadlineLabel = new Intl.DateTimeFormat('ar-SY', {
     timeZone: 'Asia/Damascus', dateStyle: 'long', timeStyle: 'short'
   });
@@ -84,7 +83,8 @@
     host.dataset.ready = '1';
     host.innerHTML = '<section class="jan-survey" aria-labelledby="janTitle"><header class="jan-header">' +
       '<h2 id="janTitle">استبيان شهر 1</h2><p>كانون الثاني 2027</p></header>' +
-      '<p id="janDeadline" class="jan-deadline" role="status"></p><div id="janBody"></div><p id="janStatus" class="jan-status" role="status"></p></section>';
+      '<p id="janDeadline" class="jan-deadline" role="status"></p>' +
+      '<div id="janBody"></div><p id="janStatus" class="jan-status" role="status"></p></section>';
     showEmail();
     refreshDeadline();
   }
@@ -98,13 +98,13 @@
       event.preventDefault();
       submit(event.currentTarget, async data => {
         const email = String(data.get('email')).trim();
-        const res = await request('login', {email, resume: AUH.storage.get(editKey(email)) || ''});
+        const res = await request('login', {email});
         if (res.code === 'closed') { showDeadline(res); return; }
         if (res.state !== 'ok') throw new Error(res.message);
         const sameResident = res.profile && state.profile?.abbr === res.profile.abbr &&
           state.email.toLowerCase() === email.toLowerCase();
         Object.assign(state, {email, session: res.session, profile: res.profile, saved: Boolean(res.previous),
-          answers: (sameResident ? state.answers : null) || res.previous || null});
+          answers: res.previous || (sameResident ? state.answers : null) || null});
         if (res.profile) showForm();
         else showResidentPicker();
       });
@@ -300,11 +300,9 @@
           throw new Error(result.message);
         }
         if (result.state !== 'saved') throw new Error(result.message || 'تعذّر حفظ الإجابات.');
-        const remembered = AUH.storage.set(editKey(state.email), state.session);
         state.saved = true;
         form.querySelector('[type=submit]').textContent = 'حفظ التعديلات';
-        banner(remembered ? 'حُفظت إجاباتك. يمكنك العودة من هذا المتصفّح لتعديلها قبل الإغلاق.' :
-          'حُفظت إجاباتك. يمكنك تعديلها قبل مغادرة هذه الصفحة.');
+        banner('حُفظت إجاباتك. أدخل بريدك نفسه لفتح الإجابة وتعديلها قبل الإغلاق.');
       });
     };
   }
