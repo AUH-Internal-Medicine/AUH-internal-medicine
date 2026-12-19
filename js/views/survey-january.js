@@ -219,8 +219,11 @@
       issue('schedule','هل كانت هناك مشاكل في رزنامة المناوبات؟',answers,
         'اذكر المشكلة لنحاول تجنّبها أو إصلاحها هذا الشهر. مثلاً تكرار نوع مناوبة أكثر من المتوسط، أو قلّته عن المتوسط، أو مشكلة أخرى في التوزيع.') +
       issue('rotation','هل كانت هناك مشكلة في توزيع الفروز؟',answers) +
-      '</section><section class="jan-group"><h3>الثنائيات</h3><label for="janPartner">الزميل</label>' +
-      `<input id="janPartner" type="search" autocomplete="off" placeholder="اكتب جزءاً من الاسم أو الاختصار" value="${esc(answers.partner || '')}">` +
+      '</section><section class="jan-group"><h3>الثنائيات</h3>' +
+      '<div class="jan-pair-note" id="janPairNote"><p>لقبول طلب الثنائية، لازم كل واحد منكم يختار اسم الثاني ويتفق معه على نوع الثنائية. إذا طلبت ثنائية، توصيات زميلك بتأثّر على توزيع مناوباتك.</p>' +
+      '<p>سيتم المحاولة لتحقيق كل الثنائيات لكن بسبب العدد الكبير قد لا يستطيع ال AI تنفيذ كل التوصيات</p></div>' +
+      '<label for="janPartner">الزميل</label>' +
+      `<input id="janPartner" type="search" autocomplete="off" aria-describedby="janPairNote" placeholder="اكتب جزءاً من الاسم أو الاختصار" value="${esc(answers.partner || '')}">` +
       '<div id="janPartnerResults" class="jan-partner-results" aria-label="نتائج البحث"></div>' +
       pairTypes.map(type => `<label class="jan-choice"><input type="checkbox" name="paired" value="${type}"${answers.paired?.includes(type) ? ' checked' : ''}> ${type}</label>`).join('') +
       '</section><section class="jan-group"><h3>المقترحات</h3><label for="janSuggestions">هل لديك اقتراح؟ (اختياري)</label>' +

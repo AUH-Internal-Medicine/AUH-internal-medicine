@@ -200,7 +200,7 @@
   }
 
   function dutyCard(person, available) {
-    return `<li class="em-duty"><div class="em-duty-who"><b>${available ? esc(person.name) : 'التواصل أثناء المناوبة'}</b>` +
+    return `<li class="em-duty${available ? '' : ' em-duty-inactive'}"><div class="em-duty-who"><b>${esc(person.name)}</b>` +
       `<span class="em-duty-cat"><i class="fas fa-hospital" aria-hidden="true"></i> ${esc(person.category)}</span>` +
       `<div class="em-duty-hours"><i class="far fa-clock" aria-hidden="true"></i><bdi class="em-shift-time" dir="ltr">${esc(person.time)}</bdi>` +
       (person.overnight ? '<span>حتى صباح اليوم التالي</span>' : '') + '</div></div>' +
@@ -209,15 +209,15 @@
   }
 
   function dutyStatus(clock, start, end) {
-    if (clock < start) return ['الحالة', 'مجدولة'];
+    if (clock < start) return ['', ''];
     if (clock >= end) return ['الحالة', 'انتهت'];
     return ['الوقت المتبقّي', remainingText(end - clock)];
   }
 
-  function volunteerCard(person) {
+  function volunteerCard(person, active) {
     const phone = validPhone(person.phone);
     return `<li class="em-person"><div class="em-person-n"><b>${esc(person.name)}</b>` +
-      '<span class="em-badge">مناوب الآن</span>' +
+      (active ? '<span class="em-badge">مناوب الآن</span>' : '') +
       (phone ? `<bdi class="em-num" dir="ltr">${phone}</bdi>` : '') + '</div>' +
       phoneLinks(phone) + '</li>';
   }
@@ -278,15 +278,16 @@
       status.hidden = !!entries.length;
       document.getElementById('emDutyMessage').textContent = entries.length ? '' : message;
     }
-    const directory = [...new Map((live.duties || []).map(duty => [duty.abbr, duty])).values()];
-    const directorySignature = JSON.stringify(directory);
+    const active = new Set((live.duties || []).map(duty => duty.abbr));
+    const directory = VOLUNTEERS.map(person => people.get(normAr(person.abbr)));
+    const directorySignature = JSON.stringify([directory, [...active]]);
     if (directorySignature !== lastDirectory) {
       lastDirectory = directorySignature;
-      document.getElementById('emVolunteerList').innerHTML = directory.map(volunteerCard).join('');
-      document.getElementById('emVolunteerStatus').textContent = directory.length ? '' : 'لا يوجد متطوّع مناوب الآن.';
+      document.getElementById('emVolunteerList').innerHTML = directory.map(person => volunteerCard(person, active.has(person.abbr))).join('');
     }
     list.querySelectorAll('[data-ends]').forEach(node => {
       const [label, value] = dutyStatus(clock.value, Number(node.dataset.starts), Number(node.dataset.ends));
+      node.style.visibility = label ? '' : 'hidden';
       node.querySelector('span').textContent = label;
       node.querySelector('bdi').textContent = value;
     });
@@ -311,7 +312,7 @@
         '<div class="em-today-empty" id="emDutyStatus" role="status"><i class="fas fa-user-slash" aria-hidden="true"></i><b id="emDutyMessage"></b></div>' +
         '<ul class="em-today-list" id="emDutyList"></ul></section>' +
         '<div class="em-grid"><section class="em-card"><h3><i class="fas fa-user-doctor" aria-hidden="true"></i> المتطوّعون من السنة الأولى</h3>' +
-        '<p class="em-note" id="emVolunteerStatus"></p><ul class="em-people" id="emVolunteerList"></ul></section>' +
+        '<ul class="em-people" id="emVolunteerList"></ul></section>' +
         '<section class="em-card"><h3><i class="fas fa-hand-holding-heart" aria-hidden="true"></i> ادعم المبادرة</h3>' +
         '<p class="em-note">المشروع يُموَّل من تبرّعات الزملاء. كل مبلغ — مهما صغر — يُترجَم دواءً في الإسعاف.</p>' +
         `<div class="em-via"><i class="fas fa-wallet" aria-hidden="true"></i> التبرّع عبر <b>${esc(DONATION.via)}</b></div>` +
