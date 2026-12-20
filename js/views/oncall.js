@@ -14,6 +14,7 @@
   const { getDayName, nowStamp } = AUH.dates;
   const { mcn, showToast } = AUH.ui;
   const AM = AUH.constants.MONTH_NAMES;
+  const { formatDutyTime } = AUH.domain.oncallSchedule;
   const shiftSplits = AUH.domain.shiftSplits;
   const splitCache = new Map();
   const splitPending = new Set();
@@ -28,7 +29,7 @@
     return `<span class="oncall-split-periods">${shiftSplits.periods(split.first, split.second).map(period => (
       `<span class="oncall-split-period">
         <span class="oncall-split-period-label">${period.label}</span>
-        <bdi class="oncall-split-time">${period.time}</bdi>
+        <bdi class="oncall-split-time duty-time-range" dir="ltr">${escapeHtml(formatDutyTime(period.time))}</bdi>
         <strong class="oncall-split-doctor">${escapeHtml(period.name)}${volunteerBadge(period.name)}</strong>
       </span>`
     )).join('')}</span>`;
@@ -583,7 +584,13 @@
     let h = '<div class="oncall-categories-grid">';
     for (const [cn, names] of catEntries) {
       const schedule = isYear1 ? this.getCategorySchedule(cn, dstr) : null;
-      const scheduleHtml = schedule && (schedule.time || schedule.duration) ? `<div class="oncall-schedule-meta${schedule.isHoliday ? ' holiday' : ''}"><span>${schedule.time || '-'}</span><span>${schedule.duration || '-'}</span></div>` : '';
+      const time = formatDutyTime(schedule?.time);
+      const scheduleHtml = time || schedule?.duration
+        ? `<div class="oncall-schedule-meta${schedule.isHoliday ? ' holiday' : ''}">` +
+          (time ? `<span class="oncall-schedule-hours"><i class="far fa-clock" aria-hidden="true"></i><bdi class="duty-time-range" dir="ltr">${escapeHtml(time)}</bdi></span>` : '') +
+          (schedule.duration ? `<span class="oncall-schedule-duration">${escapeHtml(schedule.duration)}</span>` : '') +
+          '</div>'
+        : '';
 
       const categoryKey = isYear1 && shiftSplits.categoryKey(cn);
       const splits = categoryKey ? (splitCache.get(dstr)?.splits || []).filter(

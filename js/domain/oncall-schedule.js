@@ -13,7 +13,7 @@
   'use strict';
 
   const AUH = global.AUH;
-  const { normAr } = AUH.text;
+  const { normAr, toAsciiDigits } = AUH.text;
   const { isWeekend } = AUH.dates;
 
   /**
@@ -248,6 +248,34 @@
     };
   }
 
+  /** Start and end as minutes after midnight on their respective days. */
+  function parseDutyTime(time) {
+    const clocks = toAsciiDigits(String(time || '')).split(/حتى|إلى|الى|\s+until\s+|\s+to\s+|[-–—→]/i);
+    if (clocks.length !== 2) return null;
+    const minutes = clocks.map(clock => {
+      const match = clock.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm|صباح[اً]*|ليل[اً]*|مساء[ً]*)?$/i);
+      if (!match) return NaN;
+      const [, hourText, minuteText = '0', period] = match;
+      const hour = Number(hourText);
+      const minute = Number(minuteText);
+      if (hour > 23 || minute > 59 || (period && (hour < 1 || hour > 12))) return NaN;
+      if (!period && (hour === 0 || hour >= 12)) return hour * 60 + minute;
+      // The historical afternoon and evening ranges omit their PM marker.
+      const afternoon = !period || /^(pm|ليل|مساء)/i.test(period);
+      return (hour % 12 + (afternoon ? 12 : 0)) * 60 + minute;
+    });
+    return minutes.every(Number.isFinite) ? minutes : null;
+  }
+
+  function formatDutyTime(time, minutes = parseDutyTime(time)) {
+    if (!minutes) return String(time || '').trim();
+    return minutes.map(value => {
+      const hour = Math.floor(value / 60);
+      const minute = String(value % 60).padStart(2, '0');
+      return `${hour % 12 || 12}:${minute} ${hour < 12 ? 'AM' : 'PM'}`;
+    }).join(' – ');
+  }
+
   /** Year-2 category names that correspond to a Year-1 category. */
   function year2CategoriesFor(year1Category) {
     const target = normAr(year1Category || '');
@@ -269,6 +297,8 @@
     isNightCategory,
     isHolidayDate,
     getCategorySchedule,
+    parseDutyTime,
+    formatDutyTime,
     year2CategoriesFor
   };
 })(typeof window !== 'undefined' ? window : globalThis);

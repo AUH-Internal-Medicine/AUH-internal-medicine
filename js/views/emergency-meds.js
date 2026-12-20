@@ -93,34 +93,20 @@
     return { date, value: Date.parse(date + 'T00:00:00Z') + elapsed };
   }
 
-  function parseHours(time) {
-    const clocks = String(time || '').split(' حتى ').map(part =>
-      part.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm|صباحاً|ليلاً)?$/i));
-    if (clocks.length !== 2 || clocks.some(clock => !clock)) return null;
-    // The historical schedule writes its afternoon ward hours without a suffix.
-    return clocks.map(([, hour, minutes = '0', period = 'pm']) =>
-      (Number(hour) % 12 + (/^(pm|ليلاً)$/i.test(period) ? 12 : 0)) * 60 + Number(minutes));
-  }
-
-  function displayHour(minutes) {
-    const hour = Math.floor(minutes / 60);
-    return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
-  }
-
   function scheduleWindow(category, date, holidays) {
     const table = date >= schedule.SWITCH_DATE ? schedule.ONCALL_SCHEDULE_NEW : schedule.ONCALL_SCHEDULE_OLD;
     const name = normAr(category || '');
     const configured = Object.keys(table).find(key => normAr(key) === name);
     if (!configured) return null;
     const time = schedule.getCategorySchedule(configured, date, holidays)?.time;
-    const times = parseHours(time);
+    const times = schedule.parseDutyTime(time);
     if (!times) return null;
     const [start, end] = times;
     const day = Date.parse(date + 'T00:00:00Z');
     const overnight = end <= start;
     // Both times belong to the recorded duty date. The finish of an overnight
     // duty falls on the following morning.
-    return { time: `${displayHour(start)} – ${displayHour(end)}`, overnight,
+    return { time: schedule.formatDutyTime(time, times),
       starts: day + start * MINUTE_MS, ends: day + end * MINUTE_MS + (overnight ? DAY_MS : 0) };
   }
 
@@ -161,9 +147,11 @@
   function liveRoster(app, clock, people) {
     const active = duties => duties?.filter(duty => clock.value >= duty.starts && clock.value < duty.ends) ?? null;
     const yesterday = AUH.dates.addDays(clock.date, -1);
-    const overnight = active(dutiesOnDate(app, yesterday, people));
-    if (overnight?.length) return { date: yesterday, duties: overnight };
-    return { date: clock.date, duties: active(dutiesOnDate(app, clock.date, people)) };
+    const previous = dutiesOnDate(app, yesterday, people);
+    const overnight = active(previous);
+    if (overnight?.length) return { date: yesterday, duties: overnight, scheduled: previous };
+    const scheduled = dutiesOnDate(app, clock.date, people);
+    return { date: clock.date, duties: active(scheduled), scheduled };
   }
 
   function remainingText(milliseconds) {
@@ -202,15 +190,13 @@
   function dutyCard(person, available) {
     return `<li class="em-duty${available ? '' : ' em-duty-inactive'}"><div class="em-duty-who"><b>${esc(person.name)}</b>` +
       `<span class="em-duty-cat"><i class="fas fa-hospital" aria-hidden="true"></i> ${esc(person.category)}</span>` +
-      `<div class="em-duty-hours"><i class="far fa-clock" aria-hidden="true"></i><bdi class="em-shift-time" dir="ltr">${esc(person.time)}</bdi>` +
-      (person.overnight ? '<span>حتى صباح اليوم التالي</span>' : '') + '</div></div>' +
+      `<div class="em-duty-hours"><i class="far fa-clock" aria-hidden="true"></i><bdi class="em-shift-time duty-time-range" dir="ltr">${esc(person.time)}</bdi></div></div>` +
       `<div class="em-remaining" data-starts="${person.starts}" data-ends="${person.ends}"><span></span><bdi></bdi></div>` +
       phoneLinks(available ? validPhone(person.phone) : '', available) + '</li>';
   }
 
   function dutyStatus(clock, start, end) {
-    if (clock < start) return ['', ''];
-    if (clock >= end) return ['الحالة', 'انتهت'];
+    if (clock < start || clock >= end) return ['', ''];
     return ['الوقت المتبقّي', remainingText(end - clock)];
   }
 
@@ -256,9 +242,10 @@
     const people = volunteerAliases(app);
     const live = liveRoster(app, clock, people);
     const date = selectedDate || live.date;
-    const duties = preview ? dutiesOnDate(app, date, people) : live.duties;
+    const duties = date === live.date ? live.scheduled : dutiesOnDate(app, date, people);
     const entries = (duties || []).map(duty => ({ duty,
-      available: date === live.date && clock.value >= duty.starts && clock.value < duty.ends }));
+      available: date === live.date && clock.value >= duty.starts && clock.value < duty.ends }))
+      .sort((first, second) => Number(second.available) - Number(first.available) || first.duty.starts - second.duty.starts);
     const list = document.getElementById('emDutyList');
     const signature = JSON.stringify([clock.date, date, preview, duties === null, entries]);
     if (signature !== lastDuties) {
@@ -269,12 +256,12 @@
       const badge = document.getElementById('emTodayBadge');
       badge.hidden = preview && date !== clock.date;
       badge.textContent = !preview && date !== clock.date ? 'مناوبة مستمرّة' : 'اليوم';
-      document.getElementById('emDutyHeading').textContent = preview ? 'المناوبون في هذا اليوم · بتوقيت دمشق' : 'المناوبون الآن · بتوقيت دمشق';
+      document.getElementById('emDutyHeading').textContent = 'المناوبون في هذا اليوم';
       document.getElementById('emDayToday').hidden = !preview;
       list.innerHTML = entries.map(({duty, available}) => dutyCard(duty, available)).join('');
       const status = document.getElementById('emDutyStatus');
       const message = duties === null ? 'جدول السنة الأولى غير متاح لهذا اليوم.' :
-        preview ? 'لا توجد مناوبات للمتطوّعين في هذا اليوم.' : 'لا يوجد متطوّع مناوب الآن.';
+        'لا توجد مناوبات للمتطوّعين في هذا اليوم.';
       status.hidden = !!entries.length;
       document.getElementById('emDutyMessage').textContent = entries.length ? '' : message;
     }
