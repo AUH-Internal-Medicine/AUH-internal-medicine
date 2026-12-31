@@ -106,51 +106,6 @@
    * Shows this month's holidays first, then what is coming next, and flags the
    * ones the resident is actually on call for (those pay holiday hours).
    */
-  /**
-   * مناوبات (+/−) — shift-count adjustments from "تعديل المناوبات". لكل
-   * ملاحظةٍ مكتوبةٍ في عمود «ملاحظات» بالشيت سطرٌ خاصّ بها هنا؛ وإن كانت
-   * مناوبةً تطوعية حقيقية (عمودا الفئة والتاريخ مملوءان) يظهر اسمها وتاريخها
-   * معها أيضاً — غير ذلك فهي مجرّد عدّادٍ يُضاف أو يُحذف من التراكمي بلا
-   * تاريخ. راجع `hasRealDuty`/Case A-B في `js/domain/doctor-stats.js`.
-   */
-  renderMyInfoBonus(doctorStats) {
-    const bonus = doctorStats?.bonusShiftsCount || 0;
-    const penalty = doctorStats?.penaltyShiftsCount || 0;
-    if (!bonus && !penalty) return '';
-
-    // ملاحظات البونص المؤرَّخة (مناوبة تطوعية حقيقية) تأتي من assignments
-    // لأنها وحدها تحمل التاريخ والفئة معاً؛ وأي ملاحظةٍ أخرى في bonusNotes
-    // لم تُستهلَك هناك فهي بونص بلا تاريخ (تصحيح عددٍ تقليدي).
-    const datedBonusNotes = (doctorStats?.assignments || []).filter(a => a.note);
-    const coveredNotes = new Set(datedBonusNotes.map(a => a.note));
-    const plainBonusNotes = (doctorStats?.bonusNotes || []).filter(n => !coveredNotes.has(n));
-    const penaltyNotes = doctorStats?.penaltyNotes || [];
-
-    const noteLine = (text, extra) => `<div class="bonus-note-line"><i class="fas fa-note-sticky"></i> ${escapeHtml(text)}${extra ? ` <span class="bonus-note-extra">(${escapeHtml(extra)})</span>` : ''}</div>`;
-
-    const bonusNoteLines = [
-      ...datedBonusNotes.map(a => noteLine(a.note, `${a.category} — ${formatDisplayDate(a.date)}`)),
-      ...plainBonusNotes.map(n => noteLine(n))
-    ].join('');
-    const penaltyNoteLines = penaltyNotes.map(n => noteLine(n)).join('');
-
-    const bonusRow = bonus
-      ? `<div class="bonus-row bonus-row-positive"><span class="bonus-month"><i class="fas fa-gift"></i> مناوبات</span><span class="bonus-hours">+${this.formatNumDisplay(bonus)}</span></div>${bonusNoteLines}`
-      : '';
-    const penaltyRow = penalty
-      ? `<div class="bonus-row bonus-row-negative"><span class="bonus-month"><i class="fas fa-triangle-exclamation"></i> مناوبات عقوبة</span><span class="bonus-hours">−${this.formatNumDisplay(penalty)}</span></div>${penaltyNoteLines}`
-      : '';
-
-    return (
-      `<div class="collapsible-section bonus-section"><button class="collapsible-btn open" onclick="toggleCollapsible(this)">` +
-        `<span><i class="fas fa-gift"></i> مناوبات (+/−)</span><i class="fas fa-chevron-down"></i></button>` +
-        `<div class="collapsible-content show">` +
-          `<div class="bonus-list">${bonusRow}${penaltyRow}</div>` +
-          `<div class="holiday-note"><i class="fas fa-circle-info"></i> الزيادة (+) تُضاف إلى عدد مناوباتك التراكمي، والعقوبة (−) تُحذف منه.</div>` +
-        `</div></div>`
-    );
-  },
-
   renderMyInfoHolidays(monthOncalls) {
     // Shown only when the selected month actually contains an official holiday —
     // an empty "no holidays this month" panel on every card is just noise.
@@ -207,7 +162,9 @@
     const dns = ['اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت', 'أحد'];
 
     const byDate = {};
+    const volunteerDates = new Set();
     (monthOncalls || []).forEach(o => {
+      if (o.isVolunteerDuty) volunteerDates.add(o.date);
       if (!byDate[o.date]) byDate[o.date] = [];
       if (!byDate[o.date].includes(o.cat)) byDate[o.date].push(o.cat);
     });
@@ -253,10 +210,11 @@
       }
 
       const click = hasOncall ? `onclick="app.focusMyInfoOncallDate('${ds}')"` : '';
-      const tip = [holidayName, cats.join('، ')].filter(Boolean).join(' — ');
+      const volunteerMark = volunteerDates.has(ds) ? this.volunteerDutyMark(true) : '';
+      const tip = [holidayName, cats.join('، '), volunteerMark && 'مناوبة تطوعية'].filter(Boolean).join(' — ');
       const datatipAttr = tip ? `data-tip="${this.escapeHtml(tip)}" title="${this.escapeHtml(tip)}"` : '';
       const holidayMark = holidayName ? `<span class="calendar-holiday-star"><i class="fas fa-star"></i></span>` : '';
-      h += `<div class="${cls}${this.myInfoFocusedOncallDate === ds ? ' selected-day' : ''}" data-date="${ds}" ${click} ${datatipAttr}>${day}${holidayMark}${AUH.views.layout.calendarDateEmblem(ds)}${dotsHtml}</div>`;
+      h += `<div class="${cls}${this.myInfoFocusedOncallDate === ds ? ' selected-day' : ''}" data-date="${ds}" ${click} ${datatipAttr}>${day}${holidayMark}${volunteerMark}${AUH.views.layout.calendarDateEmblem(ds)}${dotsHtml}</div>`;
     }
 
     h += '</div></div>';
@@ -322,44 +280,79 @@
 
   buildMyInfoSharedDuties(resident, cohort, duties) {
     const byResident = new Map(cohort.filter(person => !sameResident(person, resident)).map(person =>
-      [residentKey(person), { name: person.name, duties: new Map() }]));
+      [residentKey(person), { name: person.name, abbr: person.abbr, duties: new Map(), upcoming: new Map() }]));
+    const month = this.today.slice(0, 7);
     for (const duty of duties) {
-      if (duty.date >= this.today) continue;
+      const completed = duty.isVolunteerDuty || duty.date < this.today;
+      if (!completed && !duty.date.startsWith(month)) continue;
       const key = duty.date + ':' + normAr(duty.cat);
       for (const colleague of duty.colleagues) {
-        byResident.get(residentKey(colleague))?.duties.set(key, { date: duty.date, category: duty.cat });
+        const person = byResident.get(residentKey(colleague));
+        if (person) person[completed ? 'duties' : 'upcoming'].set(key, { date: duty.date, category: duty.cat });
       }
     }
 
     const colleagues = [...byResident.values()].map(person => ({
-      name: person.name,
-      duties: [...person.duties.values()].sort((a, b) => b.date.localeCompare(a.date))
+      ...person,
+      duties: [...person.duties.values()].sort((a, b) => b.date.localeCompare(a.date)),
+      upcoming: [...person.upcoming.values()].sort((a, b) => a.date.localeCompare(b.date))
     })).sort((a, b) => b.duties.length - a.duties.length || a.name.localeCompare(b.name, 'ar'));
+    const upcoming = colleagues.filter(person => person.upcoming.length).sort((a, b) =>
+      a.upcoming[0].date.localeCompare(b.upcoming[0].date) || a.name.localeCompare(b.name, 'ar'));
     const shared = colleagues.filter(person => person.duties.length > 0).length;
     const percentage = colleagues.length ? Math.round(1000 * shared / colleagues.length) / 10 : 0;
-    return { colleagues, shared, percentage };
+    return { colleagues, upcoming, shared, percentage };
   },
 
-  renderMyInfoSharedDuties(resident, cohort, duties) {
-    const { colleagues, shared, percentage } = this.buildMyInfoSharedDuties(resident, cohort, duties);
+  filterMyInfoSharedDuties(input) {
+    const panel = input.closest('.myinfo-shared');
+    for (const group of panel.querySelectorAll('.myinfo-shared-group')) {
+      let shown = 0;
+      for (const row of group.querySelectorAll('[data-colleague]')) {
+        row.hidden = !smartSearch(row.dataset.colleague, input.value);
+        if (!row.hidden) shown++;
+      }
+      group.querySelector('[data-colleague-no-match]').hidden =
+        shown > 0 || !group.querySelector('[data-colleague]');
+    }
+  },
+
+  renderMyInfoSharedDuties(resident, cohort, duties, previousPanel) {
+    const { colleagues, upcoming, shared, percentage } = this.buildMyInfoSharedDuties(resident, cohort, duties);
     if (!colleagues.length) return '';
-    const rows = colleagues.map(person => `<details class="myinfo-shared-person">
-      <summary><span>${escapeHtml(person.name)}</span><span class="count-badge">${person.duties.length}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
-      ${person.duties.length ? `<ul>${person.duties.map(duty => `<li>
+    const row = (person, entries, isNew = false) => `<details class="myinfo-shared-person${isNew ? ' myinfo-new-colleague' : ''}" data-colleague="${escapeHtml(person.name + ' ' + (person.abbr || ''))}">
+      <summary><span>${escapeHtml(person.name)}${isNew ? ' <span class="myinfo-new-colleague-label">أول مناوبة مشتركة</span>' : ''}</span><span class="count-badge">${entries.length}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+      ${entries.length ? `<ul>${entries.map(duty => `<li>
         <time datetime="${escapeHtml(duty.date)}" dir="ltr">${escapeHtml(formatDisplayDate(duty.date))}</time>
         <span>${escapeHtml(duty.category)}</span>
       </li>`).join('')}</ul>` : '<p>لا توجد مناوبات مشتركة.</p>'}
-    </details>`).join('');
+    </details>`;
+    const upcomingRows = upcoming.map(person => row(person, person.upcoming, !person.duties.length)).join('');
+    const pastRows = colleagues.map(person => row(person, person.duties)).join('');
+    const search = previousPanel?.querySelector('#myInfoColleagueSearch')?.value || '';
+    const [year, month] = this.today.split('-');
 
-    return `<details class="collapsible-section myinfo-shared">
+    return `<details class="collapsible-section myinfo-shared"${previousPanel?.open ? ' open' : ''}>
       <summary class="collapsible-btn">
         <span><i class="fas fa-users" aria-hidden="true"></i> الأشخاص الذين ناوبت معهم</span>
         <bdi class="count-badge" dir="ltr">${percentage}%</bdi>
         <i class="fas fa-chevron-down" aria-hidden="true"></i>
       </summary>
       <div class="myinfo-shared-body">
-        <p>ناوبت مع <strong>${shared}</strong> من أصل <strong>${colleagues.length}</strong> زميلاً في الدفعة. تُحتسب المناوبات السابقة المشتركة في اليوم والفئة.</p>
-        <div class="myinfo-shared-list">${rows}</div>
+        <label class="myinfo-colleague-search" for="myInfoColleagueSearch"><i class="fas fa-search" aria-hidden="true"></i>
+          <input type="search" id="myInfoColleagueSearch" aria-label="ابحث باسم الزميل أو اختصاره" placeholder="ابحث باسم الزميل أو اختصاره" value="${escapeHtml(search)}">
+        </label>
+        <section class="myinfo-shared-group">
+          <h4>الزملاء في المناوبات القادمة · ${AM[Number(month) - 1]} ${year}</h4>
+          ${upcomingRows ? `<div class="myinfo-shared-list">${upcomingRows}</div>` : '<p>لا توجد مناوبات مشتركة قادمة هذا الشهر.</p>'}
+          <p data-colleague-no-match hidden>لا يوجد زملاء مطابقون للبحث.</p>
+        </section>
+        <section class="myinfo-shared-group">
+          <h4>المناوبات المشتركة السابقة</h4>
+          <p>ناوبت مع <strong>${shared}</strong> من أصل <strong>${colleagues.length}</strong> زميلاً في الدفعة.</p>
+          <div class="myinfo-shared-list">${pastRows}</div>
+          <p data-colleague-no-match hidden>لا يوجد زملاء مطابقون للبحث.</p>
+        </section>
       </div>
     </details>`;
   },
@@ -371,11 +364,20 @@
     if (!rd) return;
 
     const ok = isJoined(r.st);
+    const previousShared = this.currentMyInfo && sameResident(this.currentMyInfo, r)
+      ? rd.querySelector('.myinfo-shared') : null;
     this.currentMyInfo = r;
 
     const allOncalls = [];
     const yearId = this.yearForTab('myinfo');
     const isFirstYear = yearId === 1;
+    const doctorStats = this.getDoctorStatsForResident(r.name, r.abbr);
+    const volunteersFor = date => isFirstYear ? this.getCompletedVolunteerDuties(date) : [];
+    const colleaguesFor = (assigned, date, category) => {
+      const volunteers = volunteersFor(date).filter(duty => normAr(duty.category) === normAr(category));
+      return [...new Map([...assigned, ...volunteers].filter(person => !sameResident(person, r))
+        .map(person => [residentKey(person), person])).values()];
+    };
     for (const onc of this.oncRows) {
       let categories;
       for (let col = 2; col < this.oncHeaders.length; col++) {
@@ -390,7 +392,7 @@
         const cn = this.oncHeaders[col] || 'أخرى';
         categories ??= this.buildOncallCategoriesForDate(onc.date, [onc], this.oncHeaders, yearId);
         const assigned = categories[cn] || [];
-        const colleagues = assigned.filter(person => !sameResident(person, r));
+        const colleagues = colleaguesFor(assigned, onc.date, cn);
         let team = 0;
         if (this.teamedCategory(cn, isFirstYear) && /نهاري|صباحي|ليلي/.test(normAr(cn))) {
           const teams = this.splitIntoTeams(assigned, cn);
@@ -413,6 +415,27 @@
       }
     }
 
+    if (isFirstYear) {
+      const dates = new Set((doctorStats?.assignments || []).filter(duty => duty.isVolunteerDuty).map(duty => duty.date));
+      for (const date of dates) {
+        const personal = volunteersFor(date).filter(person => sameResident(person, r));
+        if (!personal.length) continue;
+        const categories = this.buildOncallCategoriesForDate(date, this.oncRows, this.oncHeaders, yearId);
+        for (const duty of personal) {
+          const category = duty.category;
+          const official = Object.entries(categories).find(([label]) => normAr(label) === normAr(category))?.[1] || [];
+          if (official.some(person => sameResident(person, r))) continue;
+          allOncalls.push({
+            date, cat: category, day: getDayName(date), dayIdx: getDayIndex(date),
+            isVolunteerDuty: true, colleagues: colleaguesFor(official, date, category),
+            doorDuty: this.getMyInfoDoorDuty(category, categories),
+            year2Colleagues: this.getYear2ColleaguesForDate(date, category),
+            schedule: this.getCategorySchedule(category, date)
+          });
+        }
+      }
+    }
+
     allOncalls.sort((a, b) => a.date.localeCompare(b.date));
 
     const firstOncallDate = allOncalls.length ? allOncalls[0].date : '-';
@@ -431,8 +454,8 @@
 
     // What the PNG exports render from (see views/capture-layouts.js).
     this._myInfoExport = { resident: r, monthKey: this.myInfoMonthKey, monthOncalls, allOncalls };
-    const monthDone = monthOncalls.filter(o => o.date < this.today);
-    const monthRemaining = monthOncalls.filter(o => o.date >= this.today);
+    const monthDone = monthOncalls.filter(o => o.isVolunteerDuty || o.date < this.today);
+    const monthRemaining = monthOncalls.filter(o => !o.isVolunteerDuty && o.date >= this.today);
     const visibleCounts = {};
     monthOncalls.forEach(o => {
       visibleCounts[o.cat] = (visibleCounts[o.cat] || 0) + 1;
@@ -448,7 +471,6 @@
     const ts = nowStamp();
 
     const evalInfo = this.getEvalForResident(r.name, r.abbr);
-    const doctorStats = this.getDoctorStatsForResident(r.name, r.abbr);
     const cumDetails = this.buildOncallCategoryBreakdown(allOncalls);
     const catDates = doctorStats?.catDates || {};
     const joinDateIso = extractDate(r.join) || extractDate(doctorStats?.join) || '';
@@ -459,15 +481,12 @@
       this.myInfoFocusedOncallDate = monthOncalls[0]?.date || '';
     }
 
-    const bonusCount = doctorStats?.bonusShiftsCount || 0;
-    const penaltyCount = doctorStats?.penaltyShiftsCount || 0;
-
     const cumTotal = doctorStats?.total ?? allOncalls.length;
     const holidayCount = doctorStats?.holiday ?? 0;
     const doneTotal = doctorStats?.completed ?? allOncalls.filter(o => o.date < this.today).length;
     const remainingCount = doctorStats?.remaining ?? 0;
 
-    let h = `<div id="myInfoContent" style="padding:8px;"><div class="myinfo-profile-head"><div class="myinfo-heading-row"><h3><i class="fas fa-user"></i> ${r.name}</h3><span class="myinfo-heading-abbr">(${this.escapeHtml(r.abbr || '-')})</span><span class="myinfo-heading-seq">#${this.escapeHtml(String(r.seq || '-'))}</span></div></div><div class="myinfo-top-stats myinfo-top-stats-3"><div class="cumulative-box myinfo-static-stat" style="margin:0;"><div class="cum-num">${this.formatNumDisplay(cumTotal)}</div><div class="cum-lbl">المناوبات التراكمية</div><div class="cum-sub"><i class="fas fa-umbrella-beach"></i> منها عطل: ${this.formatNumDisplay(holidayCount)}</div>${bonusCount ? `<div class="cum-bonus"><i class="fas fa-gift"></i> +${this.formatNumDisplay(bonusCount)}</div>` : ''}${penaltyCount ? `<div class="cum-penalty"><i class="fas fa-triangle-exclamation"></i> −${this.formatNumDisplay(penaltyCount)} عقوبة</div>` : ''}</div><div class="cumulative-box myinfo-static-stat" style="margin:0;"><div class="cum-num">${this.formatNumDisplay(doneTotal)}</div><div class="cum-lbl">المناوبات التي تمّت</div><div class="cum-sub">متبقية: ${this.formatNumDisplay(remainingCount)}</div></div><div class="cumulative-box myinfo-static-stat" style="margin:0;"><div class="cum-num">${joinDays ?? 0}</div><div class="cum-lbl">عدد الأيام منذ الالتحاق</div></div></div><div class="myinfo-breakdown-box"><h4><i class="fas fa-list"></i> توزيع المناوبات التراكمية</h4>${cumDetails.length ? `<div class="myinfo-breakdown-grid">${cumDetails.map(([k, v], idx) => {
+    let h = `<div id="myInfoContent" style="padding:8px;"><div class="myinfo-profile-head"><div class="myinfo-heading-row"><h3><i class="fas fa-user"></i> ${r.name}</h3><span class="myinfo-heading-abbr">(${this.escapeHtml(r.abbr || '-')})</span><span class="myinfo-heading-seq">#${this.escapeHtml(String(r.seq || '-'))}</span></div></div><div class="myinfo-top-stats myinfo-top-stats-3"><div class="cumulative-box myinfo-static-stat" style="margin:0;"><div class="cum-num">${this.formatNumDisplay(cumTotal)}</div><div class="cum-lbl">المناوبات التراكمية</div><div class="cum-sub"><i class="fas fa-umbrella-beach"></i> منها عطل: ${this.formatNumDisplay(holidayCount)}</div>${this.dutyAdjustmentBadgesHtml(doctorStats)}</div><div class="cumulative-box myinfo-static-stat" style="margin:0;"><div class="cum-num">${this.formatNumDisplay(doneTotal)}</div><div class="cum-lbl">المناوبات التي تمّت</div><div class="cum-sub">متبقية: ${this.formatNumDisplay(remainingCount)}</div></div><div class="cumulative-box myinfo-static-stat" style="margin:0;"><div class="cum-num">${joinDays ?? 0}</div><div class="cum-lbl">عدد الأيام منذ الالتحاق</div></div></div><div class="myinfo-breakdown-box"><h4><i class="fas fa-list"></i> توزيع المناوبات التراكمية</h4>${cumDetails.length ? `<div class="myinfo-breakdown-grid">${cumDetails.map(([k, v], idx) => {
       const dates = (catDates[k] || []).slice().sort();
       const detId = `miCatDates-${miUid}-${idx}`;
       return `<button type="button" class="myinfo-breakdown-item" onclick="toggleCollapsible(this)"><span>${this.escapeHtml(k)}</span><strong>${v}</strong></button><div class="collapsible-content myinfo-breakdown-detail" id="${detId}">${dates.length ? dates.map(d => `<span class="dsc-detail-chip">${d}</span>`).join('') : '<span class="dsc-detail-empty">لا توجد تواريخ</span>'}</div>`;
@@ -525,9 +544,9 @@
       monthOncalls.forEach((o, idx) => {
         const we = this.isHolidayDate(o.date);
         const sch = o.schedule;
-        const isPast = o.date < this.today;
+        const isPast = o.isVolunteerDuty || o.date < this.today;
         const rowId = `myInfoOncall-${o.date}-${idx}`.replace(/[^a-zA-Z0-9_-]/g, '_');
-        h += `<div class="oncall-info-row${we ? ' holiday' : ''}${isPast ? ' past done' : ''}" id="${rowId}" data-oncall-date="${o.date}"><div class="oc-header"><span class="oc-date${we ? ' weekend' : ''}">${we ? '<span class="day-dot holiday"></span>' : ''}<i class="fas fa-calendar-day"></i> ${o.date} - ${o.day}${we ? '<span class="oncall-holiday-badge">عطلة</span>' : ''}</span><span class="oc-type">${o.cat}${isPast ? ' <span class="oncall-done-badge"><i class="fas fa-check"></i> تم</span>' : ''}</span></div>`;
+        h += `<div class="oncall-info-row${we ? ' holiday' : ''}${isPast ? ' past done' : ''}" id="${rowId}" data-oncall-date="${o.date}"><div class="oc-header"><span class="oc-date${we ? ' weekend' : ''}">${we ? '<span class="day-dot holiday"></span>' : ''}<i class="fas fa-calendar-day"></i> ${o.date} - ${o.day}${we ? '<span class="oncall-holiday-badge">عطلة</span>' : ''}</span><span class="oc-type">${escapeHtml(o.cat)}${o.isVolunteerDuty ? this.volunteerDutyMark() : ''}${isPast ? ' <span class="oncall-done-badge"><i class="fas fa-check"></i> تم</span>' : ''}</span></div>`;
         if (sch && (sch.time || sch.duration)) h += `<div class="myinfo-oncall-meta${sch.isHoliday ? ' holiday' : ''}"><span><i class="fas fa-clock"></i> ${sch.time || '-'}</span><span><i class="fas fa-hourglass-half"></i> ${sch.duration || '-'}</span></div>`;
         if (o.team) h += `<div class="myinfo-emergency-team"><i class="fas fa-people-group" aria-hidden="true"></i> فريق ${o.team}</div>`;
         if (o.doorDuty) h += `<aside class="colleague-row myinfo-door-duty">
@@ -544,8 +563,7 @@
 
     h += '</div></div>';
 
-    h += this.renderMyInfoSharedDuties(r, this.res, allOncalls);
-    h += this.renderMyInfoBonus(doctorStats);
+    h += this.renderMyInfoSharedDuties(r, this.res, allOncalls, previousShared);
     h += this.renderMyInfoHolidays(monthOncalls);
     h += `<button class="download-btn" onclick="app.downloadMyInfoImage(this)"><i class="fas fa-camera btn-icon"></i><span class="btn-spinner"></span> تحميل الرزنامة والتفاصيل كصورة</button>`;
 
@@ -553,6 +571,11 @@
 
     rd.innerHTML = h;
     rd.classList.add('show');
+    const colleagueSearch = rd.querySelector('#myInfoColleagueSearch');
+    if (colleagueSearch) {
+      colleagueSearch.addEventListener('input', () => this.filterMyInfoSharedDuties(colleagueSearch));
+      if (colleagueSearch.value) this.filterMyInfoSharedDuties(colleagueSearch);
+    }
     document.getElementById('searchResultsList').innerHTML = '';
 
     this.updateMyInfoShift(r.name, r.abbr);

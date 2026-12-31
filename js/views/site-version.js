@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const release = { number: '191', modifiedOn: '2026-12-31' };
+  const release = { number: '193', modifiedAt: '2026-12-31T22:05+03:00' };
   const published = document.querySelector('meta[name="app-published-at"]')?.content;
   const timestamp = Date.parse(published);
   const badge = document.createElement('div');
@@ -24,14 +24,12 @@
     badge.appendChild(line);
   }
 
-  appendDate('تعديل', release.modifiedOn, release.modifiedOn);
-  if (Number.isFinite(timestamp)) {
-    const localTime = new Intl.DateTimeFormat('sv-SE', {
-      timeZone: 'Asia/Damascus', year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-    }).format(timestamp);
-    appendDate('رفع', published, localTime);
-  }
+  const clock = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Damascus', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  });
+  appendDate('تعديل', release.modifiedAt, clock.format(Date.parse(release.modifiedAt)));
+  if (Number.isFinite(timestamp)) appendDate('رفع', published, clock.format(timestamp));
 
   document.body.appendChild(badge);
 })();

@@ -200,10 +200,11 @@
       const ring = isToday ? `box-shadow:0 0 0 3px rgba(27,58,92,.35);` : '';
       const labels = items
         .map(item => {
-          const done = isPast ? '✓ ' : '';
+          const done = isPast || item.isVolunteerDuty ? '✓ ' : '';
+          const volunteer = item.isVolunteerDuty ? ' · تطوعية' : '';
           return (
             `<div style="background:${C.green};color:#fff;border-radius:7px;padding:3px 5px;margin-top:3px;` +
-            `font-size:11.5px;font-weight:700;line-height:1.35;word-break:break-word;">${escapeHtml(done + item.cat)}</div>`
+            `font-size:11.5px;font-weight:700;line-height:1.35;word-break:break-word;">${escapeHtml(done + item.cat + volunteer)}</div>`
           );
         })
         .join('');
@@ -238,7 +239,7 @@
   /** Compact summary strip: total / done / remaining for the month. */
   function buildSummary(oncalls, today) {
     const total = oncalls.length;
-    const done = oncalls.filter(o => o.date < today).length;
+    const done = oncalls.filter(o => o.isVolunteerDuty || o.date < today).length;
     const box = (value, label, color) =>
       `<div style="flex:1;background:${C.soft};border:1px solid ${C.line};border-radius:12px;padding:12px 10px;text-align:center;">` +
         `<div style="font-size:24px;font-weight:800;color:${color};line-height:1.2;">${value}</div>` +
@@ -263,11 +264,12 @@
 
     const rows = oncalls
       .map(item => {
-        const isPast = item.date < o.today;
+        const isPast = item.isVolunteerDuty || item.date < o.today;
         const holiday = item.schedule && item.schedule.isHoliday;
         const day = item.day || getDayName(item.date);
 
         const badges = [];
+        if (item.isVolunteerDuty) badges.push(`<span style="background:${C.soft};color:${C.gold};border:1px solid ${C.gold};border-radius:6px;padding:1px 7px;font-size:11.5px;font-weight:800;">تطوعية</span>`);
         if (isPast) badges.push(`<span style="background:${C.greenSoft};color:${C.green};border:1px solid ${C.greenLine};border-radius:6px;padding:1px 7px;font-size:11.5px;font-weight:800;">تمّت ✓</span>`);
         const holidayName = o.holidayName ? o.holidayName(item.date) : '';
         if (holiday) badges.push(`<span style="background:${C.redSoft};color:${C.red};border:1px solid #f0b7b1;border-radius:6px;padding:1px 7px;font-size:11.5px;font-weight:800;">${holidayName ? '★ ' + escapeHtml(holidayName) : 'عطلة'}</span>`);

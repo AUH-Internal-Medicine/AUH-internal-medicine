@@ -51,6 +51,7 @@
       this.adjustmentBonuses = [];
       this.adjustmentPenalties = [];
       this.doctorStats = [];
+      this.volunteerOncallsByDate = new Map();
 
       /* --- roster tab state ------------------------------------------------ */
       // الافتراضي الآن «الملتحقين فقط» — المنفكون يبقون مذكورين بعدد حيّ في
@@ -754,6 +755,7 @@
         today: this.today,
         currentMonth: this.today.slice(0, 7)
       });
+      this.volunteerOncallsByDate = AUH.domain.doctorStats.volunteerDutiesByDate(this.doctorStats);
 
       this.renderAll(options);
       this.renderYearSwitches();
@@ -958,6 +960,12 @@
 
     getCategorySchedule(category, dateIso) {
       return schedule.getCategorySchedule(category, dateIso, this.annualHolidays);
+    }
+
+    getCompletedVolunteerDuties(date) {
+      return AUH.domain.doctorStats.completedVolunteerDuties(
+        this.volunteerOncallsByDate.get(date) || [], this.annualHolidays
+      );
     }
 
     getEvalForResident(name, abbr) {

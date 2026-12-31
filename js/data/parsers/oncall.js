@@ -364,7 +364,7 @@
 
       const category = get(row, 'category');
       const realCategory = (get(row, 'realCategory') || '').trim();
-      const date = (get(row, 'date') || '').trim();
+      const date = extractDate(get(row, 'date')) || '';
       const hoursRaw = get(row, 'hours');
       const notes = (get(row, 'notes') || '').trim();
 
@@ -378,7 +378,7 @@
       const isHoliday = hours === 24;
 
       if (isPenaltyWord(category)) {
-        penalties.push({ name, abbr, isHoliday, notes });
+        penalties.push({ name, abbr, isHoliday, date, realCategory, notes });
       } else {
         bonuses.push({ name, abbr, isHoliday, date, realCategory, notes });
       }

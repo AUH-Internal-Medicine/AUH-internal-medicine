@@ -230,10 +230,53 @@
     return `<div class="dsc-focus"><div class="dsc-focus-head"><span class="dsc-focus-label"><i class="fas fa-filter"></i> ${label}</span><span class="dsc-focus-count">${this.formatNumDisplay(matches.length)}</span></div><div class="dsc-focus-meta"><span><i class="fas fa-check"></i> تمّت: ${this.formatNumDisplay(done)}</span><span><i class="fas fa-hourglass-half"></i> متبقية: ${this.formatNumDisplay(matches.length - done)}</span><span><i class="fas fa-stopwatch"></i> ${this.formatNumDisplay(hours)} ساعة</span><span><i class="fas fa-percent"></i> ${share}% من مناوباته</span></div><div class="dsc-focus-chips">${breakdown}</div><div class="dsc-focus-dates">${dates}</div></div>`;
   },
 
+  dutyAdjustmentBadgesHtml(entry) {
+    if (!entry) return '';
+    const badges = [
+      ['bonus', '+', entry.bonusShiftsCount],
+      ['penalty', '−', entry.penaltyShiftsCount]
+    ].map(([kind, sign, count]) => {
+      if (!count) return '';
+      const signedCount = sign + this.formatNumDisplay(count);
+      const rows = entry.dutyAdjustments?.[kind] || [];
+      const details = rows.map(row => `<li>
+        ${row.date || row.category ? `<div class="duty-adjustment-meta">
+          ${row.date ? `<time datetime="${this.escapeHtml(row.date)}" dir="ltr">${this.escapeHtml(formatDisplayDate(row.date))}</time>` : ''}
+          ${row.category ? `<span>${this.escapeHtml(row.category)}</span>` : ''}
+        </div>` : ''}
+        <p>${this.escapeHtml(row.notes || 'لا توجد ملاحظة مسجّلة.')}</p>
+      </li>`).join('');
+      return `<button type="button" class="duty-adjustment-badge duty-adjustment-${kind}" aria-haspopup="dialog"
+        aria-label="تفاصيل تعديل المناوبات ${signedCount}" onclick="app.openDutyAdjustmentDetails(this)"><bdi dir="ltr">${signedCount}</bdi></button>
+        <template><span class="duty-adjustment-badge duty-adjustment-${kind}"><bdi dir="ltr">${signedCount}</bdi></span>
+          <ul class="duty-adjustment-details">${details || '<li><p>لا توجد تفاصيل مسجّلة لهذا التعديل.</p></li>'}</ul></template>`;
+    }).join('');
+    return badges ? `<div class="duty-adjustment-badges">${badges}</div>` : '';
+  },
+
+  openDutyAdjustmentDetails(trigger) {
+    const template = trigger.nextElementSibling;
+    if (!template?.content) return;
+    let dialog = document.getElementById('dutyAdjustmentDialog');
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.id = 'dutyAdjustmentDialog';
+      dialog.className = 'duty-adjustment-dialog';
+      dialog.setAttribute('aria-labelledby', 'dutyAdjustmentTitle');
+      dialog.innerHTML = `<div class="duty-adjustment-head">
+        <h2 id="dutyAdjustmentTitle">تفاصيل تعديل المناوبات</h2>
+        <form method="dialog"><button type="submit" aria-label="إغلاق" autofocus><i class="fas fa-xmark" aria-hidden="true"></i></button></form>
+      </div><div class="duty-adjustment-body"></div>`;
+      document.body.appendChild(dialog);
+    }
+    dialog.querySelector('.duty-adjustment-body').replaceChildren(template.content.cloneNode(true));
+    dialog.showModal();
+  },
+
   doctorStatCardHtml(r) {
     const uid = `${(r.abbr || r.name || '').replace(/[^a-zA-Z0-9أ-ي]/g, '_')}`;
     const detached = !!r.isDetachedOrNotJoined;
-    return `<div class="doctor-stat-card${detached ? ' detached-card' : ''}"><div class="dsc-head"><div class="dsc-name"><i class="fas fa-user-doctor"></i> ${this.escapeHtml(r.name)} ${r.abbr ? `<span class="dsc-abbr">(${this.escapeHtml(r.abbr)})</span>` : ''}</div>${detached ? `<span class="dsc-status-badge"><i class="fas fa-user-slash"></i> ${this.escapeHtml(r.status) || 'غير ملتحق/منفك'}</span>` : ''}</div>${r.spec ? `<div class="dsc-spec">${this.escapeHtml(r.spec)}</div>` : ''}${this.shiftFocusHtml(r)}<div class="dsc-hours-row"><div class="dsc-hours-box dsc-hours-primary"><div class="dsc-hours-num">${this.formatNumDisplay(r.total)}</div><div class="dsc-hours-lbl">مناوبات (تراكمية)</div><div class="dsc-hours-rank">الترتيب: #${r.rankTotal}</div>${r.bonusShiftsCount ? `<div class="dsc-hours-bonus"><i class="fas fa-gift"></i> +${this.formatNumDisplay(r.bonusShiftsCount)}${r.bonusNotes && r.bonusNotes.length ? ` <i class="fas fa-circle-info dsc-note-btn" title="اضغط لرؤية السبب" onclick="alert(${this.escapeHtml(JSON.stringify(r.bonusNotes.join('\n')))})"></i>` : ''}</div>` : ''}${r.penaltyShiftsCount ? `<div class="dsc-hours-penalty"><i class="fas fa-triangle-exclamation"></i> −${this.formatNumDisplay(r.penaltyShiftsCount)} عقوبة${r.penaltyNotes && r.penaltyNotes.length ? ` <i class="fas fa-circle-info dsc-note-btn" title="اضغط لرؤية السبب" onclick="alert(${this.escapeHtml(JSON.stringify(r.penaltyNotes.join('\n')))})"></i>` : ''}</div>` : ''}</div><div class="dsc-hours-box"><div class="dsc-hours-num">${this.formatNumDisplay(r.holiday)}</div><div class="dsc-hours-lbl">مناوبات (عطل)</div><div class="dsc-hours-rank">الترتيب: #${r.rankHoliday}</div></div></div><div class="dsc-top-row"><div class="dsc-mini"><span class="dsc-mini-num">${r.joinDaysSince ?? '-'}</span><span class="dsc-mini-lbl">يوم منذ الالتحاق</span></div><div class="dsc-mini dsc-mini-done"><span class="dsc-mini-num">${this.formatNumDisplay(r.completed)}<span class="dsc-done-check" title="مناوبات مكتملة"><i class="fas fa-check"></i></span></span><span class="dsc-mini-lbl">تمّت</span></div><div class="dsc-mini"><span class="dsc-mini-num">${this.formatNumDisplay(r.remaining)}</span><span class="dsc-mini-lbl">متبقية</span></div></div><div class="dsc-groups">${this.groupDetailHtml('wards', r.groupDetails, uid)}${this.groupDetailHtml('icu', r.groupDetails, uid)}${this.groupDetailHtml('emergency', r.groupDetails, uid)}${this.groupDetailHtml('misc', r.groupDetails, uid)}${Object.keys(r.groupDetails.other || {}).length ? this.groupDetailHtml('other', r.groupDetails, uid) : ''}${this.rotationsDetailHtml(r, uid)}</div><div class="dsc-bottom-row"><span class="dsc-praise-badge"><i class="fas fa-star"></i> ثناءات: ${this.formatNumDisplay(r.praiseCount)}</span><span><i class="fas fa-moon"></i> ليلية: ${this.formatNumDisplay(r.night)}</span></div><div class="dsc-bottom-row"><span><i class="fas fa-calendar-day"></i> أول مناوبة: ${r.firstOncall || '-'}</span><span><i class="fas fa-calendar-check"></i> آخر مناوبة: ${r.lastOncall || '-'}</span></div></div>`;
+    return `<div class="doctor-stat-card${detached ? ' detached-card' : ''}"><div class="dsc-head"><div class="dsc-name"><i class="fas fa-user-doctor"></i> ${this.escapeHtml(r.name)} ${r.abbr ? `<span class="dsc-abbr">(${this.escapeHtml(r.abbr)})</span>` : ''}</div>${detached ? `<span class="dsc-status-badge"><i class="fas fa-user-slash"></i> ${this.escapeHtml(r.status) || 'غير ملتحق/منفك'}</span>` : ''}</div>${r.spec ? `<div class="dsc-spec">${this.escapeHtml(r.spec)}</div>` : ''}${this.shiftFocusHtml(r)}<div class="dsc-hours-row"><div class="dsc-hours-box dsc-hours-primary"><div class="dsc-hours-num">${this.formatNumDisplay(r.total)}</div><div class="dsc-hours-lbl">مناوبات (تراكمية)</div><div class="dsc-hours-rank">الترتيب: #${r.rankTotal}</div>${this.dutyAdjustmentBadgesHtml(r)}</div><div class="dsc-hours-box"><div class="dsc-hours-num">${this.formatNumDisplay(r.holiday)}</div><div class="dsc-hours-lbl">مناوبات (عطل)</div><div class="dsc-hours-rank">الترتيب: #${r.rankHoliday}</div></div></div><div class="dsc-top-row"><div class="dsc-mini"><span class="dsc-mini-num">${r.joinDaysSince ?? '-'}</span><span class="dsc-mini-lbl">يوم منذ الالتحاق</span></div><div class="dsc-mini dsc-mini-done"><span class="dsc-mini-num">${this.formatNumDisplay(r.completed)}<span class="dsc-done-check" title="مناوبات مكتملة"><i class="fas fa-check"></i></span></span><span class="dsc-mini-lbl">تمّت</span></div><div class="dsc-mini"><span class="dsc-mini-num">${this.formatNumDisplay(r.remaining)}</span><span class="dsc-mini-lbl">متبقية</span></div></div><div class="dsc-groups">${this.groupDetailHtml('wards', r.groupDetails, uid)}${this.groupDetailHtml('icu', r.groupDetails, uid)}${this.groupDetailHtml('emergency', r.groupDetails, uid)}${this.groupDetailHtml('misc', r.groupDetails, uid)}${Object.keys(r.groupDetails.other || {}).length ? this.groupDetailHtml('other', r.groupDetails, uid) : ''}${this.rotationsDetailHtml(r, uid)}</div><div class="dsc-bottom-row"><span class="dsc-praise-badge"><i class="fas fa-star"></i> ثناءات: ${this.formatNumDisplay(r.praiseCount)}</span><span><i class="fas fa-moon"></i> ليلية: ${this.formatNumDisplay(r.night)}</span></div><div class="dsc-bottom-row"><span><i class="fas fa-calendar-day"></i> أول مناوبة: ${r.firstOncall || '-'}</span><span><i class="fas fa-calendar-check"></i> آخر مناوبة: ${r.lastOncall || '-'}</span></div></div>`;
   },
 
   /** Fills the shift-type <select> with optgroups: group first, then each shift. */

@@ -55,6 +55,9 @@
     const selector = document.getElementById('monthSelector');
     const months = new Set([date.slice(0, 7), this.today.slice(0, 7)]);
     for (const row of [...this.oncRows, ...this.oncRows2]) months.add(row.date.slice(0, 7));
+    for (const date of this.volunteerOncallsByDate?.keys() || []) {
+      if (this.getCompletedVolunteerDuties(date).length) months.add(date.slice(0, 7));
+    }
     selector.innerHTML = [...months].sort().map(key => {
       const [y, m] = key.split('-').map(Number);
       return `<option value="${key}">${AM[m - 1]} ${y}</option>`;
@@ -126,7 +129,9 @@
           `<span class="calendar-holiday-name">${escapeHtml(holidayName)}</span>`
         : '';
 
-      h += `<button type="button" class="${cls}" data-date="${ds}" aria-pressed="${sel}" aria-label="${escapeHtml(getDayName(ds))} · ${ds}${holidayName ? ` · ${escapeHtml(holidayName)}` : ''}" onclick="app.clickCalendarDay('${ds}')">${day}${holidayMark}${AUH.views.layout.calendarDateEmblem(ds)}</button>`;
+      const hasVolunteer = this.oncallYearFilter !== 'y2' && this.getCompletedVolunteerDuties?.(ds).length;
+      const volunteerMark = hasVolunteer ? this.volunteerDutyMark(true) : '';
+      h += `<button type="button" class="${cls}" data-date="${ds}" aria-pressed="${sel}" aria-label="${escapeHtml(getDayName(ds))} · ${ds}${holidayName ? ` · ${escapeHtml(holidayName)}` : ''}${hasVolunteer ? ' · مناوبة تطوعية' : ''}" onclick="app.clickCalendarDay('${ds}')">${day}${holidayMark}${volunteerMark}${AUH.views.layout.calendarDateEmblem(ds)}</button>`;
     }
 
     h += '</div></div>';
@@ -564,6 +569,21 @@
     return teams.filter(team => team.length);
   },
 
+  volunteerDutyMark(compact = false) {
+    return compact
+      ? '<span class="calendar-volunteer-mark" role="img" aria-label="مناوبة تطوعية" title="مناوبة تطوعية"><i class="fas fa-hand-holding-heart" aria-hidden="true"></i></span>'
+      : '<span class="duty-volunteer-mark"><i class="fas fa-hand-holding-heart" aria-hidden="true"></i> تطوعية</span>';
+  },
+
+  renderVolunteerDayDuties(people) {
+    if (!people.length) return '';
+    return `<section class="oncall-volunteer-list">
+      <h4><i class="fas fa-hand-holding-heart" aria-hidden="true"></i> المناوبات التطوعية</h4>
+      <ul>${people.map(person => `<li><strong>${escapeHtml(person.name)}</strong>
+        <span>${escapeHtml(person.category)}</span>${this.volunteerDutyMark()}</li>`).join('')}</ul>
+    </section>`;
+  },
+
   oncallCategoriesSectionHtml(catEntries, dstr, isYear1) {
     if (!catEntries.length) return '';
     let h = '<div class="oncall-categories-grid">';
@@ -697,7 +717,9 @@
     const entries1 = Object.entries(cats1);
     const entries2 = Object.entries(cats2);
 
-    if (!entries1.length && !entries2.length) {
+    const volunteers = showY1 ? this.getCompletedVolunteerDuties?.(dstr) || [] : [];
+    const volunteerHtml = this.renderVolunteerDayDuties(volunteers);
+    if (!entries1.length && !entries2.length && !volunteers.length) {
       delete dp.dataset.shiftSplitDate;
       dp.innerHTML = `<div class="oncall-day-card"><h3><i class="fas fa-calendar-day"></i> ${getDayName(dstr)} · <bdi dir="ltr">${dstr.split('-').reverse().join('/')}</bdi></h3><p style="color:var(--text-secondary);">لا توجد مناوبات لهذا التاريخ.</p></div>`;
       return;
@@ -708,17 +730,18 @@
     const dn = getDayName(dstr);
     const we = this.isHolidayDate(dstr);
     const holidayName = this.getHolidayName(dstr);
-    const catCount = entries1.length + entries2.length;
-    const totalDoctors = entries1.reduce((a, [, n]) => a + n.length, 0) + entries2.reduce((a, [, n]) => a + n.length, 0);
+    const firstYearCategories = new Set([...entries1.map(([name]) => normAr(name)), ...volunteers.map(duty => normAr(duty.category))]);
+    const catCount = firstYearCategories.size + entries2.length;
+    const totalDoctors = volunteers.length + entries1.reduce((a, [, n]) => a + n.length, 0) + entries2.reduce((a, [, n]) => a + n.length, 0);
 
     const anniversaryDuty = dstr === '2026-12-08' ? ' data-anniversary-duty' : '';
     let h = `<div class="oncall-day-card" id="oncallCardContent"${anniversaryDuty}><div class="oncall-card-head"><h3 class="${we ? 'weekend' : ''}"><i class="fas fa-calendar-day"></i> ${dn} · <bdi dir="ltr">${dstr.split('-').reverse().join('/')}</bdi>${we ? ` <span class="day-badge weekend${holidayName ? ' official' : ''}">${holidayName ? '<i class="fas fa-star"></i> ' + escapeHtml(holidayName) : 'عطلة'}</span>` : ''}</h3><div class="oncall-card-stats"><span class="oncall-stat-pill"><i class="fas fa-layer-group"></i> ${catCount} فئة</span><span class="oncall-stat-pill"><i class="fas fa-user-doctor"></i> ${totalDoctors} طبيب</span></div></div><div class="capture-timestamp"><i class="fas fa-clock"></i> ${ts}</div>`;
 
     if (showBoth) {
-      h += `<div class="oncall-year-section"><h4 class="oncall-year-heading"><i class="fas fa-user-graduate"></i> السنة الأولى</h4>${entries1.length ? this.oncallCategoriesSectionHtml(entries1, dstr, true) : '<p style="color:var(--text-secondary);">لا توجد مناوبات مسجلة.</p>'}</div>`;
+      h += `<div class="oncall-year-section"><h4 class="oncall-year-heading"><i class="fas fa-user-graduate"></i> السنة الأولى</h4>${entries1.length ? this.oncallCategoriesSectionHtml(entries1, dstr, true) : ''}${volunteerHtml || (entries1.length ? '' : '<p>لا توجد مناوبات مسجلة.</p>')}</div>`;
       h += `<div class="oncall-year-section"><h4 class="oncall-year-heading"><i class="fas fa-user-graduate"></i> السنة الثانية</h4>${entries2.length ? this.oncallCategoriesSectionHtml(entries2, dstr, false) : '<p style="color:var(--text-secondary);">لا توجد مناوبات مسجلة.</p>'}</div>`;
     } else if (showY1) {
-      h += entries1.length ? this.oncallCategoriesSectionHtml(entries1, dstr, true) : '<p style="color:var(--text-secondary);">لا توجد مناوبات مسجلة لهذا التاريخ.</p>';
+      h += this.oncallCategoriesSectionHtml(entries1, dstr, true) + volunteerHtml;
     } else {
       h += entries2.length ? this.oncallCategoriesSectionHtml(entries2, dstr, false) : '<p style="color:var(--text-secondary);">لا توجد مناوبات مسجلة لهذا التاريخ.</p>';
     }

@@ -48,10 +48,10 @@
         // Bonus/penalty shift counts — never hours, never dated (see schema.js).
         bonusShiftsCount: 0,
         penaltyShiftsCount: 0,
-        // أسبابُها — نصّ عمود «ملاحظات» في شيت تعديل المناوبات، تظهر بأيقونةٍ
-        // بجانب شارة Bonus/عقوبة في الإحصائيات. فارغة إن لم تُكتب ملاحظة.
+        // Flat notes and the full rows behind the signed adjustment counts.
         bonusNotes: [],
         penaltyNotes: [],
+        dutyAdjustments: { bonus: [], penalty: [] },
         firstOncall: '',
         lastOncall: '',
         groupDetails: { wards: {}, icu: {}, emergency: {}, misc: {}, other: {} },
@@ -70,7 +70,7 @@
 
   /** Records one on-call assignment on a resident's entry. */
   function addAssignment(entry, assignment) {
-    const { date, category, hours, isHoliday, isNight, group, isCompleted, note } = assignment;
+    const { date, category, hours, isHoliday, isNight, group, isCompleted, note, isVolunteerDuty = false } = assignment;
 
     entry.total++;
     if (isCompleted) entry.completed++;
@@ -96,7 +96,7 @@
       entry.hoursShiftsCompleted += hours;
     }
 
-    entry.assignments.push({ date, category, group, hours, isHoliday, isNight, isCompleted, note: note || '' });
+    entry.assignments.push({ date, category, group, hours, isHoliday, isNight, isCompleted, isVolunteerDuty, note: note || '' });
 
     if (!entry.firstOncall || date < entry.firstOncall) entry.firstOncall = date;
     if (!entry.lastOncall || date > entry.lastOncall) entry.lastOncall = date;
@@ -199,8 +199,11 @@
     //        shift. The old flat +1/holiday bump, nothing more.
     //    A bonus row with no date/category (the traditional kind) always
     //    gets the flat +1. Penalties are never schedule-matched — always ±1.
-    const hasRealDuty = (entry, date, category) =>
-      entry.assignments.some(a => a.date === date && normAr(a.category) === normAr(category));
+    const hasRealDuty = (entry, date, category) => {
+      const wanted = normAr(schedule.effectiveCategory(category, date));
+      return entry.assignments.some(a =>
+        a.date === date && normAr(schedule.effectiveCategory(a.category, date)) === wanted);
+    };
 
     (ctx.bonuses || []).forEach(bonus => {
       const key = bonus.abbr || bonus.name;
@@ -210,6 +213,7 @@
         statsMap.set(key, entry);
       }
       if (bonus.notes) entry.bonusNotes.push(bonus.notes);
+      entry.dutyAdjustments.bonus.push({ date: bonus.date, category: bonus.realCategory, notes: bonus.notes });
 
       if (bonus.date && bonus.realCategory && !hasRealDuty(entry, bonus.date, bonus.realCategory)) {
         // مناوبةٌ تطوعية غير موجودة في جدول الطبيب — تُحتسَب بكامل تفاصيلها.
@@ -220,7 +224,7 @@
           hours: parseDurationHours(sched ? sched.duration : ''),
           isHoliday: isHolidayB, isNight: schedule.isNightCategory(bonus.realCategory),
           group: schedule.classifyGroup(bonus.realCategory),
-          isCompleted: bonus.date < today, note: bonus.notes
+          isCompleted: bonus.date < today, isVolunteerDuty: true, note: bonus.notes
         });
         entry.bonusShiftsCount++;
       } else {
@@ -240,6 +244,7 @@
         statsMap.set(key, entry);
       }
       if (penalty.notes) entry.penaltyNotes.push(penalty.notes);
+      entry.dutyAdjustments.penalty.push({ date: penalty.date, category: penalty.realCategory, notes: penalty.notes });
       entry.penaltyShiftsCount++;
       entry.total--;
       entry.completed--;
@@ -264,6 +269,38 @@
     return list;
   }
 
+  function volunteerDutiesByDate(stats) {
+    const byDate = new Map();
+    for (const person of stats) {
+      for (const duty of person.assignments) {
+        if (!duty.isVolunteerDuty) continue;
+        if (!byDate.has(duty.date)) byDate.set(duty.date, []);
+        byDate.get(duty.date).push({ ...duty, name: person.name, abbr: person.abbr });
+      }
+    }
+    return byDate;
+  }
+
+  const damascusClock = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Damascus', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  });
+
+  function completedVolunteerDuties(duties, holidays, now = new Date()) {
+    if (!duties.length) return [];
+    const clock = Object.fromEntries(damascusClock.formatToParts(now).map(({ type, value }) => [type, value]));
+    const today = `${clock.year}-${clock.month}-${clock.day}`;
+    const nowMinutes = Date.parse(today + 'T00:00:00Z') / 60000 + Number(clock.hour) * 60 + Number(clock.minute);
+    return duties.filter(duty => {
+      const day = Date.parse(duty.date + 'T00:00:00Z') / 60000;
+      if (!Number.isFinite(day)) return false;
+      const times = schedule.parseDutyTime(schedule.getCategorySchedule(duty.category, duty.date, holidays)?.time);
+      if (!times) return duty.date < today;
+      const [start, end] = times;
+      return nowMinutes >= day + end + (end <= start ? 1440 : 0);
+    });
+  }
+
   /** Finds a resident's computed entry. */
   function findStatsFor(list, name, abbr) {
     return (
@@ -271,5 +308,5 @@
     );
   }
 
-  AUH.domain.doctorStats = { computeDoctorStats, findStatsFor, blankEntry };
+  AUH.domain.doctorStats = { computeDoctorStats, findStatsFor, blankEntry, volunteerDutiesByDate, completedVolunteerDuties };
 })(typeof window !== 'undefined' ? window : globalThis);
