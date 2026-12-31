@@ -1,0 +1,26 @@
+.site-version {
+  position: absolute;
+  top: max(7px, env(safe-area-inset-top));
+  left: max(9px, env(safe-area-inset-left));
+  z-index: 3;
+  display: grid;
+  gap: 2px;
+  padding: 4px 7px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 7px;
+  background: rgba(18, 28, 24, .62);
+  color: #f8f7f1;
+  font-size: 10px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.site-version time {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+@media print {
+  .site-version { display: none; }
+}
