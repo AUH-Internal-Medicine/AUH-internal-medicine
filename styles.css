@@ -1991,3 +1991,21 @@ body.dark-mode .jan-survey{--jan-selected-text:var(--paper)}
 @media(max-width:480px){#oncall-tab .oncall-controls>label{display:none}#oncall-tab .month-stepper{flex-basis:100%}}
 
 #oncall-tab #monthSelector{appearance:auto;padding-inline:10px}
+
+/* Shared assignments in My Info */
+.myinfo-door-duty{margin-block:6px;padding:7px 10px;background:var(--surface);border-inline-start:2px solid var(--rule);border-radius:var(--radius-sm)}
+.myinfo-door-duty .cl-label i{color:var(--primary)}
+.myinfo-shared summary{list-style:none;cursor:pointer}
+.myinfo-shared summary::-webkit-details-marker{display:none}
+.myinfo-shared>.collapsible-btn>.count-badge{margin-inline-start:auto}
+.myinfo-shared[open]>.collapsible-btn>i,.myinfo-shared-person[open]>summary>i{transform:rotate(180deg)}
+.myinfo-shared-body{padding:12px;background:var(--surface)}
+.myinfo-shared-body>p{margin-block-end:10px;color:var(--ink-2);font-size:13px}
+.myinfo-shared-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:6px;align-items:start}
+.myinfo-shared-person{border:1px solid var(--rule);border-radius:var(--radius-sm);background:var(--paper)}
+.myinfo-shared-person>summary{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;min-height:44px;padding:7px 10px;font-size:13px;font-weight:600}
+.myinfo-shared-person>summary>i{color:var(--primary);font-size:10px}
+.myinfo-shared-person .count-badge{padding:2px 8px}
+.myinfo-shared-person>ul,.myinfo-shared-person>p{list-style:none;border-top:1px solid var(--rule);padding:8px 10px;font-size:12px;color:var(--ink-2)}
+.myinfo-shared-person li{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap;padding-block:3px}
+.myinfo-shared-person time{unicode-bidi:isolate;font-variant-numeric:tabular-nums}

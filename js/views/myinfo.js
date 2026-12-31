@@ -13,6 +13,15 @@
   const AM = AUH.constants.MONTH_NAMES;
 
 
+  const residentKey = person => normAr(person.abbr || person.name);
+  const sameResident = (first, second) => first.abbr && second.abbr
+    ? exactNameMatch(first.abbr, second.abbr)
+    : exactNameMatch(first.name, second.name);
+
+  function emergencyPeriod(label) {
+    return label === 'ليلي' ? 'ليلي' : 'نهاري';
+  }
+
   AUH.views.myInfo = {
 
   searchMe(term) {
@@ -298,6 +307,63 @@
     return names;
   },
 
+  getMyInfoDoorDuty(category, categories) {
+    const internal = normAr(category).match(/^(?:اسعاف )?داخلي (نهاري|صباحي|ليلي)$/);
+    if (!internal) return null;
+    const period = emergencyPeriod(internal[1]);
+    const people = new Map();
+    for (const [label, assigned] of Object.entries(categories)) {
+      const door = normAr(label).match(/^(?:اسعاف )?باب (نهاري|صباحي|ليلي)$/);
+      if (!door || emergencyPeriod(door[1]) !== period) continue;
+      for (const person of assigned) people.set(residentKey(person), person);
+    }
+    return people.size ? { period, people: [...people.values()] } : null;
+  },
+
+  buildMyInfoSharedDuties(resident, cohort, duties) {
+    const byResident = new Map(cohort.filter(person => !sameResident(person, resident)).map(person =>
+      [residentKey(person), { name: person.name, duties: new Map() }]));
+    for (const duty of duties) {
+      if (duty.date >= this.today) continue;
+      const key = duty.date + ':' + normAr(duty.cat);
+      for (const colleague of duty.colleagues) {
+        byResident.get(residentKey(colleague))?.duties.set(key, { date: duty.date, category: duty.cat });
+      }
+    }
+
+    const colleagues = [...byResident.values()].map(person => ({
+      name: person.name,
+      duties: [...person.duties.values()].sort((a, b) => b.date.localeCompare(a.date))
+    })).sort((a, b) => b.duties.length - a.duties.length || a.name.localeCompare(b.name, 'ar'));
+    const shared = colleagues.filter(person => person.duties.length > 0).length;
+    const percentage = colleagues.length ? Math.round(1000 * shared / colleagues.length) / 10 : 0;
+    return { colleagues, shared, percentage };
+  },
+
+  renderMyInfoSharedDuties(resident, cohort, duties) {
+    const { colleagues, shared, percentage } = this.buildMyInfoSharedDuties(resident, cohort, duties);
+    if (!colleagues.length) return '';
+    const rows = colleagues.map(person => `<details class="myinfo-shared-person">
+      <summary><span>${escapeHtml(person.name)}</span><span class="count-badge">${person.duties.length}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+      ${person.duties.length ? `<ul>${person.duties.map(duty => `<li>
+        <time datetime="${escapeHtml(duty.date)}" dir="ltr">${escapeHtml(formatDisplayDate(duty.date))}</time>
+        <span>${escapeHtml(duty.category)}</span>
+      </li>`).join('')}</ul>` : '<p>لا توجد مناوبات مشتركة.</p>'}
+    </details>`).join('');
+
+    return `<details class="collapsible-section myinfo-shared">
+      <summary class="collapsible-btn">
+        <span><i class="fas fa-users" aria-hidden="true"></i> الأشخاص الذين ناوبت معهم</span>
+        <bdi class="count-badge" dir="ltr">${percentage}%</bdi>
+        <i class="fas fa-chevron-down" aria-hidden="true"></i>
+      </summary>
+      <div class="myinfo-shared-body">
+        <p>ناوبت مع <strong>${shared}</strong> من أصل <strong>${colleagues.length}</strong> زميلاً في الدفعة. تُحتسب المناوبات السابقة المشتركة في اليوم والفئة.</p>
+        <div class="myinfo-shared-list">${rows}</div>
+      </div>
+    </details>`;
+  },
+
   showMe(r, options) {
     const opts = options || {};
     const keepScroll = opts.keepScroll ? window.scrollY : null;
@@ -308,8 +374,10 @@
     this.currentMyInfo = r;
 
     const allOncalls = [];
-    const isFirstYear = this.yearForTab('myinfo') === 1;
+    const yearId = this.yearForTab('myinfo');
+    const isFirstYear = yearId === 1;
     for (const onc of this.oncRows) {
+      let categories;
       for (let col = 2; col < this.oncHeaders.length; col++) {
         const cc = (onc.row[col] || '').trim();
         if (!cc) continue;
@@ -320,15 +388,13 @@
         if (!found) continue;
 
         const cn = this.oncHeaders[col] || 'أخرى';
-        const colleagues = this.getColleaguesForDateCategory(onc.date, cn, r.abbr);
+        categories ??= this.buildOncallCategoriesForDate(onc.date, [onc], this.oncHeaders, yearId);
+        const assigned = categories[cn] || [];
+        const colleagues = assigned.filter(person => !sameResident(person, r));
         let team = 0;
         if (this.teamedCategory(cn, isFirstYear) && /نهاري|صباحي|ليلي/.test(normAr(cn))) {
-          const assigned = this.buildOncallCategoriesForDate(onc.date, [onc], this.oncHeaders, 1)[cn] || [];
-          if (assigned.length) {
-            const teams = this.splitIntoTeams(assigned, cn);
-            team = teams.findIndex(members => members.some(person =>
-              exactNameMatch(person.abbr, r.abbr) || exactNameMatch(person.name, r.name))) + 1;
-          }
+          const teams = this.splitIntoTeams(assigned, cn);
+          team = teams.findIndex(members => members.some(person => sameResident(person, r))) + 1;
         }
 
         const schedule = this.getCategorySchedule(cn, onc.date);
@@ -340,6 +406,7 @@
           cat: cn,
           team,
           colleagues,
+          doorDuty: this.getMyInfoDoorDuty(cn, categories),
           year2Colleagues,
           schedule
         });
@@ -463,6 +530,11 @@
         h += `<div class="oncall-info-row${we ? ' holiday' : ''}${isPast ? ' past done' : ''}" id="${rowId}" data-oncall-date="${o.date}"><div class="oc-header"><span class="oc-date${we ? ' weekend' : ''}">${we ? '<span class="day-dot holiday"></span>' : ''}<i class="fas fa-calendar-day"></i> ${o.date} - ${o.day}${we ? '<span class="oncall-holiday-badge">عطلة</span>' : ''}</span><span class="oc-type">${o.cat}${isPast ? ' <span class="oncall-done-badge"><i class="fas fa-check"></i> تم</span>' : ''}</span></div>`;
         if (sch && (sch.time || sch.duration)) h += `<div class="myinfo-oncall-meta${sch.isHoliday ? ' holiday' : ''}"><span><i class="fas fa-clock"></i> ${sch.time || '-'}</span><span><i class="fas fa-hourglass-half"></i> ${sch.duration || '-'}</span></div>`;
         if (o.team) h += `<div class="myinfo-emergency-team"><i class="fas fa-people-group" aria-hidden="true"></i> فريق ${o.team}</div>`;
+        if (o.doorDuty) h += `<aside class="colleague-row myinfo-door-duty">
+          <span class="cl-label"><i class="fas fa-door-open" aria-hidden="true"></i> إسعاف باب ${o.doorDuty.period}</span>
+          <span class="cl-names">${o.doorDuty.people.map(c => mcn(c.name, c.phone, c.abbr, c.phone2)).join(' ')}</span>
+        </aside>`;
+
         if (o.colleagues.length) h += `<div class="colleague-row"><span class="cl-label"><i class="fas fa-users"></i> الزملاء:</span><span class="cl-names">${o.colleagues.map((c, i) => `${i > 0 ? '<span class="cl-sep"> - </span>' : ''}${mcn(c.name, c.phone, c.abbr, c.phone2)}`).join('')}</span></div>`;
         if (o.year2Colleagues && o.year2Colleagues.length) h += `<div class="colleague-row colleague-row-y2"><span class="cl-label"><i class="fas fa-user-graduate"></i> السنة الثانية:</span><span class="cl-names">${o.year2Colleagues.map((n, i) => `${i > 0 ? '<span class="cl-sep"> - </span>' : ''}${this.escapeHtml(n)}`).join('')}</span></div>`;
         h += '</div>';
@@ -472,6 +544,7 @@
 
     h += '</div></div>';
 
+    h += this.renderMyInfoSharedDuties(r, this.res, allOncalls);
     h += this.renderMyInfoBonus(doctorStats);
     h += this.renderMyInfoHolidays(monthOncalls);
     h += `<button class="download-btn" onclick="app.downloadMyInfoImage(this)"><i class="fas fa-camera btn-icon"></i><span class="btn-spinner"></span> تحميل الرزنامة والتفاصيل كصورة</button>`;
