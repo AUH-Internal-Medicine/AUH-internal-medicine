@@ -426,7 +426,7 @@
       row['آخر مناوبة'] = r.lastOncall || '';
 
       shiftMonths.forEach(month => {
-        row[month.label || `فرز شهر ${month.month}`] = resident ? this.residentsModel.getShift(resident, month.month) : '';
+        row[month.label || `فرز شهر ${month.month}`] = resident ? this.residentsModel.getShift(resident, month.key) : '';
       });
 
       return row;

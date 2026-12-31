@@ -30,6 +30,7 @@
    * حسابٍ هنا)، ويُرسل بكلمة سرّ الأدمن بدل جلسة مقيم — بقيّة المحرّك
    * (الرزنامة، فحص الستريب، كل القواعد) كما هي حرفياً، بلا أي تكرارٍ لمنطقها.
    */
+  let policies = { emergencyOnly: null, restrictSplits: null };
   const ADMIN_MODE = new URLSearchParams(global.location.search).get('admin') === '1';
   const schedule = AUH.domain.oncallSchedule;
   const shiftSplits = AUH.domain.shiftSplits;
@@ -47,16 +48,18 @@
   const DOW = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
   const isoOf = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-  const fmt = iso => `${iso.slice(8)}/${iso.slice(5, 7)}`;
-  const today = new Date().toISOString().slice(0, 10);
+  const fmt = iso => `${iso.slice(8)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Damascus', year: 'numeric', month: '2-digit', day: '2-digit' }).format();
   // نفس حدّ الخادم في submitRequest_ — يومان رحمةً بمن يقدّم الطلب متأخراً
   // قليلاً، وما قبلهما مرفوضٌ منعاً للعبث بالجدول. التحقّق الحقيقيّ على
   // الخادم؛ هذا فقط يمنع اختيار تاريخٍ سيُرفَض لاحقاً.
-  const minShiftDate = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
+  const minShiftDate = AUH.dates.addDays(today, -2);
 
   /* -------------------------------------------------------------- app state */
   const S = {
     roster: [],          // [{name, abbr, spec, status}]
+    oncallModel: null,
+    activeSplits: [],
     duties: new Map(),   // key -> [{date, cat, group, night, holiday, hard, hours}]
     months: [],          // ['2026-07', ...] present in the on-call sheet
     kind: 'شيل',
@@ -153,9 +156,9 @@
 
   /** راجع تعليق `ADMIN_MODE` أعلى الملفّ — يفتح خطوة ٢ للاختيار بدل قفلها. */
   function applyAdminMode() {
-    $('splitKind').hidden = true;
     const banner = $('adminModeBanner');
     if (banner) banner.hidden = false;
+    $('consentNotice').textContent = 'سيظهر الطلب في حسابَي الطبيبين. تحقّق من موافقتهما قبل إرساله.';
     const pf = $('adminPasscodeField');
     if (pf) pf.hidden = false;
 
@@ -164,7 +167,7 @@
       const h2 = s2.querySelector('h2');
       const hint = s2.querySelector('.step-hint');
       if (h2) h2.textContent = 'صاحب المناوبة الأصلي';
-      if (hint) hint.innerHTML = '<i class="fas fa-user-shield"></i> أنت كالأدمن تختار هنا — اكتب اسمه كما تختار اسم الطرف الآخر في الخطوة ٤.';
+      if (hint) hint.innerHTML = '<i class="fas fa-user-shield"></i> ابحث عن الطبيب المسجّل اسمه في جدول المناوبات.';
     }
 
     const agreeLabel = $('agree') && $('agree').closest('.agree-check');
@@ -199,7 +202,7 @@
           residents: ds.residents, oncall: ds.oncall, evaluation: AUH.parse.emptyEvaluation(),
           bonuses: resolved.bonuses, penalties: resolved.penalties,
           annualHolidays: new Set([...(ds.rules.annualHolidays || []), ...ds.holidays.dates]),
-          today: new Date().toISOString().slice(0, 10), currentMonth: new Date().getMonth() + 1
+          today, currentMonth: today.slice(0, 7)
         });
       } catch (statsErr) {
         AUH.log.warn('swap', 'تعذّر حساب الإحصائيات التراكمية — سيُعرض عددٌ خامٌّ من الجدول بدلاً منها.');
@@ -212,6 +215,11 @@
       applyAuthIdentity();
       applyFindAutofill();
       if (ADMIN_MODE) applyAdminMode();
+      AUH.data.swapRequests.swapPolicies().then(result => {
+        policies = result;
+        if (S.back && !swapRules.exchangeAllowed(S.shift.cat, S.back.cat, policies.emergencyOnly)) S.back = null;
+        refresh();
+      }).catch(() => { /* The server still validates requests. */ });
     } catch (err) {
       $('boot').innerHTML =
         '<div class="verdict no"><h3><i class="fas fa-triangle-exclamation"></i> تعذر تحميل البيانات</h3>' +
@@ -228,6 +236,7 @@
   function index(ds) {
     const idx = swapRules.buildDutyIndex(ds);
     S.roster = idx.roster;
+    S.oncallModel = ds.oncall;
     S.duties = idx.duties;
     S.months = idx.months;
     S.splitHolidays = new Set([...(ds.rules.annualHolidays || []), ...ds.holidays.dates]);
@@ -284,7 +293,8 @@
     const render = term => {
       const q = term.trim();
       items = q.length < 1 ? [] : S.roster.filter(r => {
-        if (inputId === 'q2' && isSplit() && (!r.abbr || (S.from && keyOf(r) === keyOf(S.from)))) return false;
+        if (inputId === 'q2' && isSplit() && (!r.abbr || (S.from && keyOf(r) === keyOf(S.from)) ||
+            (S.shift && genderBlocked(S.shift.cat, r)))) return false;
         return smartSearch(`${r.name} ${r.abbr}`, q);
       }).slice(0, 40);
       if (!q) { close(); return; }
@@ -357,9 +367,21 @@
     return swapRules.evaluate(dutiesOf(taker), date, ignore, allow);
   }
 
+  function dialysisBalanceAllowed(duty, from, to) {
+    if (!['ديال', 'الديال'].includes(normAr(duty.cat))) return true;
+    const names = S.oncallModel.namesFor(duty.date, duty.cat);
+    const isPerson = (raw, person) => normAr(raw) === normAr(person.abbr) || normAr(raw) === normAr(person.name);
+    const index = names.findIndex(raw => isPerson(raw, from));
+    if (names.length !== 2 || index < 0 || names.some(raw => isPerson(raw, to))) return false;
+    const remaining = S.roster.find(person => isPerson(names[1 - index], person));
+    if (!remaining) return false;
+    const genders = [normAr(remaining.gender), normAr(to.gender)];
+    return genders.includes(normAr('طبيب')) && genders.includes(normAr('طبيبة'));
+  }
+
   /** شيل — can `to` simply take my duty? */
   function coverFeasible(myDuty, to) {
-    return swapRules.coverFeasible(myDuty, dutiesOf(to), to, S.exceptional);
+    return dialysisBalanceAllowed(myDuty, S.from, to) && swapRules.coverFeasible(myDuty, dutiesOf(to), to, S.exceptional);
   }
 
   /**
@@ -372,7 +394,9 @@
 
   /** Every duty of `to` that can be traded for mine. */
   function feasibleSwaps(from, shift, to) {
-    return swapRules.feasibleSwaps(from, dutiesOf(from), shift, to, dutiesOf(to), today, S.exceptional);
+    return swapRules.feasibleSwaps(from, dutiesOf(from), shift, to, dutiesOf(to), today, S.exceptional)
+      .filter(duty => swapRules.exchangeAllowed(shift.cat, duty.cat, policies.emergencyOnly) &&
+        dialysisBalanceAllowed(shift, from, to) && dialysisBalanceAllowed(duty, to, from));
   }
 
   /** The duty list someone ends up with — what "بعد التبديل" draws. */
@@ -600,10 +624,17 @@
       if (iso < today) cls.push('past');
 
       if (opts.mode === 'pick') {
+        const splitBlocked = splitPicker && policies.restrictSplits && S.activeSplits.some(request =>
+          request.id !== S.editSplitId && [request.fromAbbr, request.toAbbr].some(abbr =>
+            normAr(abbr) === normAr(opts.doctor.abbr)) &&
+          [iso, AUH.dates.addDays(iso, -1), AUH.dates.addDays(iso, 1)].includes(request.shiftDate));
         // Past duties are selectable too: residents often swap by agreement,
         // work the shift, and only file the request afterwards — لكن ليس
         // أقدم من يومين، يرفضه الخادم بلا شرط (منعاً للعبث بالجدول).
-        if (mine.length && iso >= minShiftDate) {
+        if (mine.length && splitBlocked) {
+          cls.push('blocked');
+          why = 'تعارض مع شفت مسجّل';
+        } else if (mine.length && iso >= minShiftDate) {
           cls.push('pick');
           click = ` data-date="${iso}"`;
           if (iso < today) { cls.push('late'); why = 'مضت'; }
@@ -663,6 +694,15 @@
       return;
     }
 
+    if (mutual && S.back && !swapRules.exchangeAllowed(S.shift.cat, S.back.cat, policies.emergencyOnly)) {
+      host.innerHTML = '<div class="verdict no">اختر مناوبة إسعاف أخرى إذا كانت مناوبتك من فئة الإسعاف.</div>';
+      return;
+    }
+    if (!dialysisBalanceAllowed(S.shift, S.from, S.to) ||
+        (S.back && !dialysisBalanceAllowed(S.back, S.to, S.from))) {
+      host.innerHTML = '<div class="verdict no">يجب أن تضمّ مناوبة الديال طبيباً واحداً وطبيبة واحدة بعد التبديل.</div>';
+      return;
+    }
     if (!v.ok || (back && !back.ok)) {
       const why = !v.ok ? v.blocks : back.blocks;
       const who = !v.ok ? escapeHtml(S.to.name) : 'أنت';
@@ -676,7 +716,7 @@
       : '';
     host.innerHTML = `<div class="verdict ok"><h3><i class="fas fa-circle-check"></i> ${mutual ? 'التبديل ممكن' : 'الشيل ممكن'}</h3>` +
       `<div>${head}</div>${backLine}` +
-      `<div style="margin-top:6px;font-size:12.5px">لا مناوبة في نفس اليوم، ولا في اليوم السابق أو التالي، للطرفين.</div></div>`;
+      `<div style="margin-top:6px;font-size:12.5px">ستراجع الإدارة الطلب إذا غيّر توازن الذكور والإناث في المناوبة بما يزيد الخلل.</div></div>`;
   }
 
   function summary() {
@@ -701,6 +741,12 @@
   function renderSplitControls() {
     const splitting = isSplit();
     $('splitHelp').hidden = !splitting;
+    $('splitPolicyNote').hidden = policies.restrictSplits !== true;
+    $('emergencyPolicyNote').hidden = S.kind !== 'تبديل' || policies.emergencyOnly !== true;
+    if (ADMIN_MODE) {
+      $('regularAgreeText').textContent = 'أؤكد موافقة الطبيبين على الطلب.';
+      $('splitAgreeText').textContent = 'أؤكد اتفاق الطبيبين على الفترتين وإبلاغ صاحب المناوبة بمسؤوليته عنها.';
+    }
     $('sendLabel').textContent = S.editSplitId ? 'حفظ تعديل الشفت' : 'إرسال الطلب';
     $('cancelSplitEdit').hidden = !S.editSplitId;
     $('kind').querySelectorAll('button').forEach(button => {
@@ -724,7 +770,7 @@
       : 'اختر اليوم من جدول مناوباتك، ثم انتقل إلى الخطوة التالية.';
     $('partnerTitle').textContent = splitting ? 'الطبيب المشارك في الشفت' : 'الطبيب الذي سيأخذ المناوبة';
     $('partnerHint').textContent = splitting
-      ? 'ابحث عن الطبيب الذي وافق على تقاسم المناوبة معك. يمكنك اختياره حتى لو عنده مناوبة قبلها أو بعدها.'
+      ? 'ابحث عن الطبيب الذي وافق على المشاركة وحدّد فترة كل طبيب.'
       : 'ابحث عن الزميل الذي اتّفقت معه مسبقاً. تعرض القائمة المقترحة من تناسبهم المناوبة.';
     $('splitAssignment').hidden = !splitting;
     $('swapCalendarDetails').hidden = splitting;
@@ -737,6 +783,22 @@
     }
     select.disabled = !S.to;
     select.value = S.splitFirst;
+    if (policies.restrictSplits && S.shift) {
+      const previous = AUH.dates.addDays(S.shift.date, -1);
+      const heldFullDuty = doctor => dutiesOf(doctor).some(duty =>
+        duty.date === previous && duty.hours === 24 && duty.holiday);
+      if (S.from && S.to) {
+        for (const [index, doctor] of [[1, S.from], [2, S.to]]) {
+          if (!heldFullDuty(doctor)) continue;
+          select.options[index].disabled = true;
+          select.options[index].textContent += ' · مناوبة ٢٤ ساعة في العطلة السابقة';
+        }
+      }
+      if (select.selectedOptions[0]?.disabled) {
+        S.splitFirst = '';
+        select.value = '';
+      }
+    }
     const evening = S.to && S.splitFirst ? splitPeriods()[1] : shiftSplits.periods()[1];
     $('splitSecond').innerHTML = `${evening.label} <bdi dir="ltr">${evening.time}</bdi>` +
       (evening.name ? ` · ${escapeHtml(evening.name)}` : ' يأخذها الطبيب الآخر.');
@@ -871,6 +933,12 @@
         // and "this can never work"
         // judge with the exchange applied, exactly as feasibleSwaps does
         const theirDuty = mine[0];
+        if (!dialysisBalanceAllowed(shift, from, to) || !mine.some(duty => dialysisBalanceAllowed(duty, to, from))) {
+          return { cls: 'blocked', badge: 'قيد الديال' };
+        }
+        if (!mine.some(duty => swapRules.exchangeAllowed(shift.cat, duty.cat, policies.emergencyOnly))) {
+          return { cls: 'blocked', badge: 'قيد تبديل الإسعافات' };
+        }
         const his = afterExchange(duties, theirDuty, shift, S.exceptional);
         const mineSide = afterExchange(dutiesOf(from), shift, theirDuty, S.exceptional);
         const why = !his.ok
@@ -1143,25 +1211,69 @@
     $('imgPreview').src = '';
   }
 
+  let splitPreview;
+  let splitPreviewTimer;
+
+  function validateSplitPreview() {
+    const feedback = $('splitValidation');
+    feedback.hidden = true;
+    if (!isSplit() || !S.from || !S.to || !S.shift || !S.splitFirst) return true;
+    if (genderBlocked(S.shift.cat, S.from) || genderBlocked(S.shift.cat, S.to)) {
+      feedback.textContent = 'مناوبات إسعاف الباب مخصّصة للأطباء الذكور.';
+      feedback.hidden = false;
+      return false;
+    }
+    if (!policies.restrictSplits) return true;
+
+    const auth = ADMIN_MODE
+      ? { passcode: $('adminPasscode').value, fromAbbr: S.from.abbr }
+      : { token: AUH.storage.get(TOKEN_KEY) };
+    if (ADMIN_MODE && !auth.passcode) return true;
+    const data = {
+      ...auth, id: S.editSplitId, shiftDate: S.shift.date, shiftType: S.shift.cat,
+      toAbbr: S.to.abbr, splitFirst: S.splitFirst
+    };
+    const key = JSON.stringify(data);
+    if (splitPreview?.key !== key) {
+      clearTimeout(splitPreviewTimer);
+      const state = splitPreview = { key, pending: true };
+      splitPreviewTimer = setTimeout(async () => {
+        try {
+          const result = await AUH.data.swapRequests.previewShiftSplit(data);
+          state.message = result?.state === 'ok' ? '' : result?.message;
+        } catch (error) {
+          state.message = '';
+        }
+        state.pending = false;
+        if (splitPreview === state) validateSend();
+      }, 250);
+    }
+    feedback.textContent = splitPreview.pending ? 'جارٍ التحقق من شروط الشفت…' : splitPreview.message || '';
+    feedback.hidden = !feedback.textContent;
+    return !splitPreview.pending && !splitPreview.message;
+  }
+
   function validateSend() {
     let ok = !!(S.from && S.to && S.shift) && keyOf(S.from) !== keyOf(S.to);
     if (ok && isSplit()) {
-      ok = Boolean(splitEligible(S.shift) && S.to.abbr && S.splitFirst);
+      ok = Boolean(splitEligible(S.shift) && S.to.abbr && S.splitFirst && !genderBlocked(S.shift.cat, S.to));
     } else if (ok) {
       const mutual = S.kind === 'تبديل';
       const give = mutual && S.back ? S.back : null;
       ok = afterExchange(dutiesOf(S.to), give, S.shift, S.exceptional).ok
         && !genderBlocked(S.shift.cat, S.to);
+      ok = ok && dialysisBalanceAllowed(S.shift, S.from, S.to);
       if (ok && mutual) {
         ok = !!S.back
+          && dialysisBalanceAllowed(S.back, S.to, S.from)
           && !sameDuty(S.shift, S.back)
+          && swapRules.exchangeAllowed(S.shift.cat, S.back.cat, policies.emergencyOnly)
           && !genderBlocked(S.back.cat, S.from)
           && afterExchange(dutiesOf(S.from), S.shift, S.back, S.exceptional).ok;
       }
     }
-    const reason = $('reason').value;
-    const reasonGiven = !!reason && (reason !== 'سبب آخر' || $('reasonOther').value.trim().length >= 3);
-    const ready = ok && $('agree').checked && reasonGiven && $('phone').value.trim().length >= 6;
+    const splitAllowed = validateSplitPreview();
+    const ready = ok && splitAllowed && $('agree').checked;
     $('send').disabled = !ready;
   }
 
@@ -1172,7 +1284,7 @@
         kind: S.kind, fromName: S.from.name, fromAbbr: S.from.abbr,
         shiftDate: S.shift.date, shiftType: S.shift.cat,
         toName: S.to.name, toAbbr: S.to.abbr, splitFirst: S.splitFirst,
-        reason: $('reason').value === 'سبب آخر' ? 'سبب آخر: ' + $('reasonOther').value.trim() : $('reason').value,
+        reason: $('reason').value.trim(),
         notes: $('notes').value.trim()
       };
     }
@@ -1195,7 +1307,6 @@
 
     const notes = [
       $('notes').value.trim(),
-      $('phone').value.trim() ? `هاتف مُقدّم الطلب: ${$('phone').value.trim()}` : '',
       // The reviewer must see in the sheet that this is an exception and what
       // exactly makes it one — not have to work it out from the dates.
       S.shift.date < today
@@ -1220,9 +1331,7 @@
       // (عنايات / إسعاف / أجنحة), not the exact category.
       conditions: (S.kind !== 'تبديل' || !S.back || S.back.group === S.shift.group) ? 'نعم' : 'لا',
       exceptional: stripWho.length > 0,
-      reason: $('reason').value === 'سبب آخر' && $('reasonOther').value.trim()
-        ? `سبب آخر: ${$('reasonOther').value.trim()}`
-        : $('reason').value,
+      reason: $('reason').value.trim(),
       notes
     };
   }
@@ -1231,7 +1340,7 @@
 
   /** يرسل عبر حسابات النظام الجديد (نظام-التبديل.gs) — لا نموذج Google بعد الآن. */
   function send() {
-    if ((ADMIN_MODE && isSplit()) || $('send').classList.contains('is-busy')) return;
+    if ($('send').disabled || $('send').classList.contains('is-busy')) return;
     const data = payload();
     const splitting = data.kind === 'شفت';
     const editId = S.editSplitId;
@@ -1242,7 +1351,7 @@
       shiftDate: data.shiftDate, shiftType: data.shiftType,
       toAbbr: data.toAbbr, toName: data.toName,
       backDate: data.backDate, backType: data.backType, splitFirst: data.splitFirst,
-      reason: data.reason, notes: data.notes, phone: $('phone').value.trim(),
+      reason: data.reason, notes: data.notes,
       urgent: !splitting && $('urgent').checked,
       agreedResponsibility: $('agree') && $('agree').checked
     };
@@ -1269,8 +1378,12 @@
       if (splitting && !res.splitApplied) { toast('تعذّر تأكيد تسجيل الشفت. حاول مجدداً.', true); return; }
       $('requestDoneTitle').textContent = editId ? 'تم تعديل الشفت' : splitting ? 'تم تسجيل الشفت' : 'تم إرسال الطلب';
       $('requestDoneText').textContent = splitting
-        ? 'توزيع الفترتين مسجّل الآن في جدول المناوبات. تظلّ المناوبة كاملةً باسمك وتبقى مسؤوليتك عن الفترتين.'
-        : 'وصل طلبك إلى الأدمن للاعتماد. تبقى مسؤولية المناوبة عليك حتى الاعتماد والتنفيذ. تابع الحالة في «طلباتي».';
+        ? 'سُجّل توزيع الفترتين في جدول المناوبات. تبقى المناوبة كاملة باسم صاحبها الأصلي.'
+        : res.requiresBalanceReview
+          ? 'يتطلّب الطلب موافقة الإدارة لأنه يؤثر على توازن الذكور والإناث في المناوبة.'
+          : res.autoApproved && !res.scheduleResult?.startsWith('فشل')
+            ? 'اعتُمد الطلب ونُفّذ في جدول المناوبات.'
+            : 'سُجّل الطلب. تابع حالته في «طلباتي».';
       S.editSplitId = '';
       $('form').hidden = true;
       $('done').hidden = false;
@@ -1318,13 +1431,8 @@
     chosenBox($('ch2'), S.to, () => {
       $('q2').value = ''; S.to = null; S.splitFirst = ''; refresh();
     });
-    $('phone').value = request.phone || '';
     $('notes').value = request.notes || '';
-    const reason = request.reason || '';
-    const knownReason = [...$('reason').options].some(option => option.value === reason);
-    $('reason').value = knownReason ? reason : 'سبب آخر';
-    $('reasonOther').hidden = $('reason').value !== 'سبب آخر';
-    $('reasonOther').value = knownReason ? '' : reason.replace(/^سبب آخر:\s*/, '');
+    $('reason').value = request.reason || '';
     $('agree').checked = false;
     const monthIndex = S.months.indexOf(request.shiftDate.slice(0, 7));
     if (monthIndex >= 0) S.m1 = monthIndex;
@@ -1338,15 +1446,20 @@
     const section = $('mySplitsSection');
     const host = $('mySplitsList');
     section.hidden = false;
-    host.innerHTML = list.length ? list.map(request => `<div class="req-item">
-      <div class="who">${escapeHtml(request.shiftType)} · ${escapeHtml(AUH.dates.formatDisplayDateWithDay(request.shiftDate))}</div>
-      <div class="what">${shiftSplits.requestPeriods(request).map(period =>
-        `${period.label} <bdi>${period.time}</bdi> · ${escapeHtml(period.name)}`).join('<br>')}</div>
-      <div class="split-actions">
+    const card = request => `<article class="req-item">
+      <div>
+        <div class="who">${escapeHtml(request.shiftType)} · ${escapeHtml(AUH.dates.formatDisplayDateWithDay(request.shiftDate))}</div>
+        <div class="what">${shiftSplits.requestPeriods(request).map(period =>
+          `${period.label} <bdi dir="ltr">${escapeHtml(period.time)}</bdi> · ${escapeHtml(period.name)}`).join('<br>')}</div>
+        <span class="req-badge ${STATUS_CLASS[request.status] || 'pending'}">${escapeHtml(request.status === 'approved' ? 'مسجّل' : STATUS_LABEL[request.status] || request.status)}</span>
+      </div>
+      ${request.perspective === 'mine' && request.status === 'approved' ? `<div class="split-actions">
         <button type="button" data-split-edit="${escapeHtml(request.id)}">تعديل</button>
         <button type="button" data-split-delete="${escapeHtml(request.id)}">حذف</button>
-      </div>
-    </div>`).join('') : '<p class="step-hint">ما عندك طلبات شفت مسجّلة.</p>';
+      </div>` : ''}
+    </article>`;
+    host.innerHTML = requestLane('شفت قدّمته', list.filter(r => r.perspective === 'mine' && !r.submittedByAdmin), card) +
+      requestLane('شفت أشارك فيه', list.filter(r => r.perspective !== 'mine' || r.submittedByAdmin), card);
 
     host.onclick = async event => {
       const button = event.target.closest('button');
@@ -1379,6 +1492,7 @@
     if (!host) return;
     const token = AUH.storage.get(TOKEN_KEY);
     if (!token) {
+      S.activeSplits = [];
       $('mySplitsSection').hidden = true;
       host.innerHTML = '<p class="step-hint">سجّل الدخول لترى طلباتك.</p>';
       return;
@@ -1388,11 +1502,13 @@
       if (!res || res.state !== 'ok') { host.innerHTML = `<p class="step-hint">${escapeHtml((res && res.message) || 'تعذّر التحميل.')}</p>`; return; }
       if (token !== AUH.storage.get(TOKEN_KEY)) return;
       const requests = res.requests || [];
-      const mine = request => request.kind === 'شفت' && request.perspective === 'mine';
-      const splits = requests.filter(request => mine(request) && request.status === 'approved');
-      const remaining = requests.filter(request => !mine(request));
+      const splits = requests.filter(request => request.kind === 'شفت');
+      S.activeSplits = splits.filter(request => request.status === 'approved');
+      renderMyRequests(requests.filter(request => request.kind !== 'شفت'), requests.length);
       renderMySplits(splits);
-      renderMyRequests(remaining, splits.length + remaining.length);
+      if (isSplit() && S.from && !ADMIN_MODE) {
+        calendar($('cal1'), $('cal1t'), { doctor: S.from, monthIdx: S.m1, mode: 'pick', selected: S.splitDate });
+      }
     }).catch(() => { host.innerHTML = '<p class="step-hint">تعذّر التحميل — أعد تحميل الصفحة.</p>'; });
   }
 
@@ -1410,15 +1526,18 @@
 
   const MY_KIND_CLASS = { 'شيل': 'kind-shel', 'تبديل': 'kind-swap', 'شفت': 'kind-swap' };
 
+  function requestLane(title, list, card) {
+    return `<section class="request-lane"><h3>${title}</h3>${list.map(card).join('') ||
+      '<p class="step-hint">لا توجد طلبات.</p>'}</section>`;
+  }
+
   function renderMyRequests(list, count) {
     const host = $('myRequestsList');
     const countEl = $('myReqCount');
     if (countEl) { countEl.textContent = count; countEl.hidden = !count; }
     if (disarmCancelBtns) { document.removeEventListener('click', disarmCancelBtns); disarmCancelBtns = null; }
-    if (!list.length) { host.innerHTML = '<p class="step-hint">لا طلبات بعد.</p>'; return; }
-
-    host.innerHTML = list.map(r => {
-      const dir = r.perspective === 'toMe' ? `${escapeHtml(r.fromName)} ← يطلب منك` : `أنت ← ${escapeHtml(r.toName)}`;
+    const card = r => {
+      const dir = r.submittedByAdmin ? `قدّمته الإدارة · ${escapeHtml(r.fromName)} / ${escapeHtml(r.toName)}` : r.perspective === 'toMe' ? `مقدّم الطلب · ${escapeHtml(r.fromName)}` : `الطبيب الآخر · ${escapeHtml(r.toName)}`;
       const cls = STATUS_CLASS[r.status] || 'pending';
       const label = r.kind === 'شفت' && r.status === 'approved' ? 'تم التسجيل' : STATUS_LABEL[r.status] || r.status;
       const urgentBadge = r.urgent ? '<span class="req-badge urgent"><i class="fas fa-triangle-exclamation"></i> عاجل</span>' : '';
@@ -1430,11 +1549,12 @@
       return `<div class="req-item">
         <div><div class="who">${dir}</div>
         <div class="what"><span class="req-badge ${MY_KIND_CLASS[r.kind] || ''}">${escapeHtml(r.kind)}</span>${escapeHtml(r.shiftType)} — ${escapeHtml(AUH.dates.formatDisplayDateWithDay(r.shiftDate))}</div>
-        ${r.kind === 'شفت' && r.splitFirst ? `<div class="what">${shiftSplits.requestPeriods(r).map(p =>
-          `${p.label} <bdi>${p.time}</bdi> · ${escapeHtml(p.name)}`).join('<br>')}</div>` : ''}</div>
+        ${r.kind === 'تبديل' ? `<div class="what">المناوبة المقابلة · ${escapeHtml(r.backType)} · ${escapeHtml(AUH.dates.formatDisplayDateWithDay(r.backDate))}</div>` : ''}</div>
         <div class="req-actions">${urgentBadge}<span class="req-badge ${cls}">${escapeHtml(label)}</span>${cancelBtn}</div>
       </div>`;
-    }).join('');
+    };
+    host.innerHTML = requestLane('طلبات قدّمتها', list.filter(r => r.perspective === 'mine' && !r.submittedByAdmin), card) +
+      requestLane('طلبات أنا طرف فيها', list.filter(r => r.perspective !== 'mine' || r.submittedByAdmin), card);
 
     // ضغطةٌ أولى تُسلِّح الزرّ (يتّسع ويحمر ويطلب تأكيداً)، وضغطةٌ ثانية خلال
     // ٤ ثوانٍ تُنفِّذ الإلغاء فعلاً — بلا confirm() أصليّ، اتّساقاً مع بقية
@@ -1537,7 +1657,7 @@
 
     $('kind').addEventListener('click', e => {
       const b = e.target.closest('button[data-kind]');
-      if (!b || (ADMIN_MODE && b.dataset.kind === 'شفت')) return;
+      if (!b) return;
       if (S.kind === b.dataset.kind) return;
       if (isSplit() || b.dataset.kind === 'شفت') $('agree').checked = false;
       S.kind = b.dataset.kind;
@@ -1588,14 +1708,6 @@
       refresh();
     });
 
-    $('reason').addEventListener('change', () => {
-      const other = $('reason').value === 'سبب آخر';
-      $('reasonOther').hidden = !other;
-      if (other) $('reasonOther').focus(); else $('reasonOther').value = '';
-      validateSend();
-    });
-    $('reasonOther').addEventListener('input', validateSend);
-
     $('saveImg').addEventListener('click', showImage);
     $('imgClose').addEventListener('click', closeImage);
     $('imgModal').addEventListener('click', e => { if (e.target.id === 'imgModal') closeImage(); });
@@ -1617,7 +1729,8 @@
       // a day may carry more than one duty; take the first that is tradable
       const opts = feasibleSwaps(S.from, S.shift, S.to)
         .filter(d => d.date === cell.dataset.date);
-      S.back = opts[0] || dutiesOf(S.to).find(d => d.date === cell.dataset.date) || null;
+      if (!opts.length) return;
+      S.back = opts[0];
       refresh();
     });
 
@@ -1631,9 +1744,10 @@
     $('p2').addEventListener('click', () => step(2, -1));
     $('n2').addEventListener('click', () => step(2, 1));
 
-    ['agree', 'reason', 'phone', 'notes'].forEach(id =>
+    ['agree', 'reason', 'notes'].forEach(id =>
       $(id).addEventListener('input', validateSend));
     $('agree').addEventListener('change', validateSend);
+    $('adminPasscode').addEventListener('input', validateSend);
     $('send').addEventListener('click', send);
     $('cancelSplitEdit').addEventListener('click', resetForNewRequest);
 
@@ -1648,10 +1762,11 @@
    * جديد في كل مرة، رغم أنه لم يخرج فعلاً.
    */
   function resetForNewRequest() {
+    splitPreview = null;
     S.to = null; S.shift = null; S.back = null; S.splitDate = ''; S.splitFirst = ''; S.editSplitId = '';
     $('q2').value = ''; $('ab2').value = ''; $('ch2').innerHTML = '';
-    $('notes').value = ''; $('phone').value = '';
-    $('reason').value = ''; $('reasonOther').value = ''; $('reasonOther').hidden = true;
+    $('notes').value = '';
+    $('reason').value = '';
     if ($('agree')) $('agree').checked = false;
     if ($('urgent')) $('urgent').checked = false;
 

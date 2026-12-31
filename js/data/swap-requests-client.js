@@ -35,6 +35,10 @@
     return client.postAndPoll('editShiftSplit', Object.assign({ token, id }, data), QUICK);
   }
 
+  function previewShiftSplit(data) {
+    return client.postAndPoll('previewShiftSplit', data, QUICK);
+  }
+
   async function requireHolidaySplitSupport(date) {
     const availability = await readShiftSplits(date).catch(() => null);
     if (!availability || availability.appliesOnSubmit !== true || availability.holidayOnly !== true) {
@@ -76,8 +80,7 @@
     } while (true);
   }
 
-  async function readShiftSplits(date) {
-    const query = { action: 'publicShiftSplits', date };
+  async function readPublic(query) {
     let result;
     try {
       result = await client.jsonp(query, 7000);
@@ -88,8 +91,20 @@
       });
       result = await response.json();
     }
-    if (result.state !== 'ok') throw new Error('تعذّر تحميل تقسيم المناوبات.');
+    if (result.state !== 'ok') throw new Error('تعذّر تحميل بيانات التبديل.');
     return result;
+  }
+
+  function readShiftSplits(date) {
+    return readPublic({ action: 'publicShiftSplits', date });
+  }
+
+  function swapPolicies() {
+    return readPublic({ action: 'swapPolicies' }).then(result => result.policies);
+  }
+
+  function adminSetSwapPolicies(passcode, policies) {
+    return client.postAndPoll('adminSetSwapPolicies', { passcode, ...policies }, QUICK);
   }
 
   async function publicShiftSplits(date) {
@@ -137,8 +152,8 @@
   }
 
   AUH.data.swapRequests = {
-    submitRequest, editShiftSplit, myRequests, cancelRequest, adminListRequests, adminDecideRequest,
+    submitRequest, editShiftSplit, previewShiftSplit, myRequests, cancelRequest, adminListRequests, adminDecideRequest,
     retryScheduleExecution, adminSubmitRequest, adminDecideRequestsBulk,
-    adminSetAutoApprove, adminGetAutoApproveStatus, publicShiftSplits
+    adminSetAutoApprove, adminGetAutoApproveStatus, publicShiftSplits, swapPolicies, adminSetSwapPolicies
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -17,28 +17,28 @@
       const months = model.getShiftMonths();
 
       if (!this.userSelectedShiftsMonth) {
-        this.currentShiftsMonth = model.getPreferredShiftMonth(this.m + 1) - 1;
+        this.currentShiftsMonth = model.getPreferredShiftMonth(this.today.slice(0, 7));
       }
 
       const select = document.getElementById('shiftsMonthSelector');
       if (select) {
         select.innerHTML = months
           .map(m => {
-            const selected = m.month === this.currentShiftsMonth + 1 ? ' selected' : '';
-            return `<option value="${m.month}"${selected}>${escapeHtml(m.label || 'فرز شهر ' + m.month)}</option>`;
+            const selected = m.key === this.currentShiftsMonth ? ' selected' : '';
+            return `<option value="${m.key}"${selected}>${AM[m.month - 1] + ' ' + m.year}</option>`;
           })
           .join('');
       }
 
-      this.dispShiftsByMonth(this.currentShiftsMonth + 1);
+      this.dispShiftsByMonth(this.currentShiftsMonth);
     },
 
     changeShiftsMonth() {
       const select = document.getElementById('shiftsMonthSelector');
       if (!select) return;
       this.userSelectedShiftsMonth = true;
-      this.currentShiftsMonth = parseInt(select.value, 10) - 1;
-      this.dispShiftsByMonth(parseInt(select.value, 10));
+      this.currentShiftsMonth = select.value;
+      this.dispShiftsByMonth(select.value);
     },
 
     /** One card per rotation, largest group first. */
@@ -53,10 +53,11 @@
       const model = this.residentsModel;
       grid.innerHTML = '';
       const title = document.getElementById('shiftMonthName');
-      if (title) title.textContent = AM[month - 1] || month;
+      const [year, monthNumber] = month.split('-').map(Number);
+      if (title) title.textContent = `${AM[monthNumber - 1]} ${year}`;
 
-      const hasColumn = model.getShiftMonths().some(m => m.month === month);
-      if (!hasColumn || model.isFutureMonthAutoCopy(month, this.m + 1)) {
+      const hasColumn = model.getShiftMonths().some(m => m.key === month);
+      if (!hasColumn || model.isFutureMonthAutoCopy(month, this.today.slice(0, 7))) {
         grid.innerHTML = '<p style="text-align:center;color:var(--text-secondary);padding:30px;">لا توجد بيانات فروز لهذا الشهر</p>';
         return;
       }

@@ -40,66 +40,62 @@
     return this.oncRows.find(r => r.date === ds) || null;
   },
 
-  /** Previous / next month from the arrows next to the month selector. */
   stepOncallMonth(delta) {
+    const [year, month] = this.selectedOncallDate.split('-').map(Number);
+    this.setOncallDate(AUH.dates.toIso(new Date(year, month - 1 + delta, 1)));
+  },
+
+  stepOncallDay(delta) {
+    this.setOncallDate(AUH.dates.addDays(this.selectedOncallDate, delta));
+  },
+
+  syncOncallControls() {
+    const date = this.selectedOncallDate;
+    const [year, month] = date.split('-').map(Number);
     const selector = document.getElementById('monthSelector');
-    if (!selector) return;
-    const next = (parseInt(selector.value, 10) + delta + 12) % 12;
-    selector.value = next;
-    this.changeMonth();
+    const months = new Set([date.slice(0, 7), this.today.slice(0, 7)]);
+    for (const row of [...this.oncRows, ...this.oncRows2]) months.add(row.date.slice(0, 7));
+    selector.innerHTML = [...months].sort().map(key => {
+      const [y, m] = key.split('-').map(Number);
+      return `<option value="${key}">${AM[m - 1]} ${y}</option>`;
+    }).join('');
+    selector.value = date.slice(0, 7);
+    document.getElementById('oncallDatePicker').value = date;
+    document.getElementById('oncallMonthTitle').textContent = `${AM[month - 1]} ${year}`;
+  },
+
+  setOncallDate(date) {
+    this.selectedOncallDate = date;
+    this.syncOncallControls();
+    this.renderMonthlyCalendar();
+    this.showOncallDate(date);
   },
 
   changeMonth() {
-    this.currentDisplayMonth = parseInt(document.getElementById('monthSelector').value, 10);
-    const yr = parseInt(this.today.split('-')[0], 10);
-    this.selectedOncallDate = `${yr}-${String(this.currentDisplayMonth + 1).padStart(2, '0')}-01`;
-    document.getElementById('oncallDatePicker').value = this.selectedOncallDate;
-    document.getElementById('oncallMonthTitle').textContent = this.currentDisplayMonth + 1;
-    this.renderMonthlyCalendar();
-    this.showOncallDate(this.selectedOncallDate);
+    const month = document.getElementById('monthSelector').value;
+    if (month) this.setOncallDate(month + '-01');
   },
 
   selectDayFromCalendar() {
-    const v = document.getElementById('oncallDatePicker').value;
-    if (!v) return;
-
-    const m = parseInt(v.split('-')[1], 10) - 1;
-    this.selectedOncallDate = v;
-
-    if (m !== this.currentDisplayMonth) {
-      this.currentDisplayMonth = m;
-      document.getElementById('monthSelector').value = m;
-      document.getElementById('oncallMonthTitle').textContent = m + 1;
-    }
-
-    this.renderMonthlyCalendar();
-    this.showOncallDate(v);
-
-    setTimeout(() => {
-      const el = document.getElementById('oncallDayDisplay');
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 200);
+    const date = document.getElementById('oncallDatePicker').value;
+    if (date) this.clickCalendarDay(date);
   },
 
-  clickCalendarDay(ds) {
-    document.getElementById('oncallDatePicker').value = ds;
-    this.selectedOncallDate = ds;
-    this.selectDayFromCalendar();
+  clickCalendarDay(date) {
+    this.setOncallDate(date);
+    document.getElementById('oncallDayDisplay')?.scrollIntoView({ block: 'start' });
   },
 
   renderMonthlyCalendar() {
     const container = document.getElementById('monthlyCalendar');
     if (!container) return;
 
-    const yr = parseInt(this.today.split('-')[0], 10);
-    const mo = this.currentDisplayMonth;
+    const [yr, month] = this.selectedOncallDate.split('-').map(Number);
+    const mo = month - 1;
     const dim = new Date(yr, mo + 1, 0).getDate();
     const fd = new Date(yr, mo, 1).getDay();
     const afd = fd === 0 ? 6 : fd - 1;
     const dns = ['اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت', 'أحد'];
-
-    const tn = parseInt(this.today.split('-')[2], 10);
-    const tm = parseInt(this.today.split('-')[1], 10) - 1;
 
     let h = `<div class="monthly-calendar"><div class="calendar-header"><h3><i class="fas fa-calendar-days"></i> ${AM[mo]} ${yr}</h3></div><div class="calendar-grid">`;
     dns.forEach((d, i) => {
@@ -112,7 +108,7 @@
       const ds = `${yr}-${String(mo + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const d = new Date(yr, mo, day);
       const di = d.getDay();
-      const it = day === tn && mo === tm;
+      const it = ds === this.today;
       const sel = ds === this.selectedOncallDate;
       const pa = ds < this.today;
 
@@ -130,7 +126,7 @@
           `<span class="calendar-holiday-name">${escapeHtml(holidayName)}</span>`
         : '';
 
-      h += `<div class="${cls}" data-date="${ds}" onclick="app.clickCalendarDay('${ds}')"${holidayName ? ` title="${escapeHtml(holidayName)}"` : ''}>${day}${holidayMark}${AUH.views.layout.calendarDateEmblem(ds)}</div>`;
+      h += `<button type="button" class="${cls}" data-date="${ds}" aria-pressed="${sel}" aria-label="${escapeHtml(getDayName(ds))} · ${ds}${holidayName ? ` · ${escapeHtml(holidayName)}` : ''}" onclick="app.clickCalendarDay('${ds}')">${day}${holidayMark}${AUH.views.layout.calendarDateEmblem(ds)}</button>`;
     }
 
     h += '</div></div>';
@@ -275,7 +271,7 @@
    * تمنع أي تضاربٍ لو اختلفا).
    */
   shiftGroupOptions() {
-    const month = parseInt((this.selectedOncallDate || this.today).split('-')[1], 10);
+    const month = (this.selectedOncallDate || this.today).slice(0, 7);
     const groups = this.dataset.residents.groupByShift(month);
     return Object.keys(groups).sort((a, b) => a.localeCompare(b, 'ar'));
   },
@@ -341,7 +337,7 @@
     }
 
     const dstr = this.selectedOncallDate || this.today;
-    const month = parseInt(dstr.split('-')[1], 10);
+    const month = dstr.slice(0, 7);
     const groups = this.dataset.residents.groupByShift(month);
 
     const matchKey = Object.keys(groups).find(k => normAr(k) === normAr(query)) ||
@@ -401,7 +397,7 @@
 
     const dstr = this.selectedOncallDate || this.today;
     const [y, m] = dstr.split('-').map(Number);
-    const groups = this.dataset.residents.groupByShift(m);
+    const groups = this.dataset.residents.groupByShift(dstr.slice(0, 7));
     const matchKey = Object.keys(groups).find(k => normAr(k) === normAr(query)) ||
       Object.keys(groups).find(k => normAr(k).includes(normAr(query)));
     if (!matchKey) { showToast('لا يوجد فرزٌ بهذا الاسم في شهر هذا اليوم.'); return; }
@@ -556,27 +552,11 @@
     return n.includes(normAr('اسعاف داخلي'));
   },
 
-  /** Splits a duty's doctors into consecutive teams of three. */
-  splitIntoTeams(names, size) {
-    const per = size || 3;
-    const teams = [];
-    for (let i = 0; i < names.length; i += per) teams.push(names.slice(i, i + per));
-    return teams;
-  },
-
-  /**
-   * طلبُ المالك: في «اسعاف داخلي ليلي» تحديداً، إن اكتمل الفريق الثالث
-   * بثلاثة أشخاص يُنقَل آخرُ اسمٍ فيه إلى الفريق الرابع — فيصبح الفريق ٣
-   * شخصين، والفريق ٤ يكسب شخصاً إضافياً (ينشأ إن لم يكن موجوداً). لا
-   * يمسّ الفريقين ١ و٢، ولا ينطبق على «اسعاف داخلي نهاري».
-   */
-  rebalanceNightInternalTeams(categoryName, teams) {
-    if (normAr(categoryName || '') !== normAr('اسعاف داخلي ليلي')) return teams;
-    if (!teams[2] || teams[2].length !== 3) return teams;
-    const moved = teams[2].pop();
-    if (!teams[3]) teams[3] = [];
-    teams[3].unshift(moved);
-    return teams;
+  /** Groups the first ten roster positions as 3, 3, 2 and 2. */
+  splitIntoTeams(names) {
+    const teams = [names.slice(0, 3), names.slice(3, 6), names.slice(6, 8), names.slice(8, 10)];
+    for (let i = 10; i < names.length; i += 3) teams.push(names.slice(i, i + 3));
+    return teams.filter(team => team.length);
   },
 
   oncallCategoriesSectionHtml(catEntries, dstr, isYear1) {
@@ -612,7 +592,7 @@
 
       const halves = isYear1 ? this.categoryMergeHalves(cn, dstr, names) : null;
       const teamed = !halves && this.teamedCategory(cn, isYear1) && names.length > 3;
-      h += `<div class="oncall-category${schedule && schedule.isHoliday ? ' holiday' : ''}${teamed ? ' teamed' : ''}${halves ? ' halved' : ''}"><h4><span>${cn}</span><span class="cat-count">${names.length}</span></h4>${scheduleHtml}`;
+      h += `<div class="oncall-category${schedule && schedule.isHoliday ? ' holiday' : ''}${teamed ? ' teamed' : ''}${halves ? ' halved' : ''}"><h4><span>${escapeHtml(cn)}</span><span class="cat-count">${names.length}</span></h4>${scheduleHtml}`;
 
       if (halves) {
         h += '<div class="oncall-teams oncall-halves">';
@@ -624,7 +604,7 @@
         h += '</div><p class="oncall-halves-note"><i class="fas fa-circle-info"></i> ' +
           'المناوبة كاملة من ٦/١٠، والتقسيم نهاري/ليلي معروضٌ هذا الشهر كما هو في الجدول.</p>';
       } else if (teamed) {
-        const teams = this.rebalanceNightInternalTeams(cn, this.splitIntoTeams(names, 3));
+        const teams = this.splitIntoTeams(names);
         h += '<div class="oncall-teams">';
         teams.forEach((team, i) => {
           h += `<div class="oncall-team"><span class="team-label">فريق ${i + 1}</span>` +
@@ -696,7 +676,7 @@
   showOncallDate(ds) {
     const dp = document.getElementById('oncallDayDisplay');
     const dstr = ds || this.selectedOncallDate || this.today;
-    if (!dstr || !dp || (!this.oncRows.length && !this.oncRows2.length)) return;
+    if (!dstr || !dp) return;
 
     this.selectedOncallDate = dstr;
     const picker = document.getElementById('oncallDatePicker');
@@ -714,7 +694,7 @@
 
     if (!entries1.length && !entries2.length) {
       delete dp.dataset.shiftSplitDate;
-      dp.innerHTML = `<div class="oncall-day-card"><h3><i class="fas fa-calendar-day"></i> ${dstr} - ${getDayName(dstr)}</h3><p style="color:var(--text-secondary);">لا توجد مناوبات لهذا التاريخ.</p></div>`;
+      dp.innerHTML = `<div class="oncall-day-card"><h3><i class="fas fa-calendar-day"></i> ${getDayName(dstr)} · <bdi dir="ltr">${dstr.split('-').reverse().join('/')}</bdi></h3><p style="color:var(--text-secondary);">لا توجد مناوبات لهذا التاريخ.</p></div>`;
       return;
     }
 
@@ -727,7 +707,7 @@
     const totalDoctors = entries1.reduce((a, [, n]) => a + n.length, 0) + entries2.reduce((a, [, n]) => a + n.length, 0);
 
     const anniversaryDuty = dstr === '2026-12-08' ? ' data-anniversary-duty' : '';
-    let h = `<div class="oncall-day-card" id="oncallCardContent"${anniversaryDuty}><div class="oncall-card-head"><h3 class="${we ? 'weekend' : ''}"><i class="fas fa-calendar-day"></i> ${dstr} - ${dn}${we ? ` <span class="day-badge weekend${holidayName ? ' official' : ''}">${holidayName ? '<i class="fas fa-star"></i> ' + escapeHtml(holidayName) : 'عطلة'}</span>` : ''}</h3><div class="oncall-card-stats"><span class="oncall-stat-pill"><i class="fas fa-layer-group"></i> ${catCount} فئة</span><span class="oncall-stat-pill"><i class="fas fa-user-doctor"></i> ${totalDoctors} طبيب</span></div></div><div class="capture-timestamp"><i class="fas fa-clock"></i> ${ts}</div>`;
+    let h = `<div class="oncall-day-card" id="oncallCardContent"${anniversaryDuty}><div class="oncall-card-head"><h3 class="${we ? 'weekend' : ''}"><i class="fas fa-calendar-day"></i> ${dn} · <bdi dir="ltr">${dstr.split('-').reverse().join('/')}</bdi>${we ? ` <span class="day-badge weekend${holidayName ? ' official' : ''}">${holidayName ? '<i class="fas fa-star"></i> ' + escapeHtml(holidayName) : 'عطلة'}</span>` : ''}</h3><div class="oncall-card-stats"><span class="oncall-stat-pill"><i class="fas fa-layer-group"></i> ${catCount} فئة</span><span class="oncall-stat-pill"><i class="fas fa-user-doctor"></i> ${totalDoctors} طبيب</span></div></div><div class="capture-timestamp"><i class="fas fa-clock"></i> ${ts}</div>`;
 
     if (showBoth) {
       h += `<div class="oncall-year-section"><h4 class="oncall-year-heading"><i class="fas fa-user-graduate"></i> السنة الأولى</h4>${entries1.length ? this.oncallCategoriesSectionHtml(entries1, dstr, true) : '<p style="color:var(--text-secondary);">لا توجد مناوبات مسجلة.</p>'}</div>`;

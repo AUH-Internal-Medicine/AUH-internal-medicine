@@ -218,6 +218,11 @@ h1{font-size:1.2em;margin:0 0 4px}
 .restriction-list{list-style:none;padding:0;margin:.6rem 0}
 .restriction-row{display:flex;justify-content:space-between;align-items:start;gap:.8rem;padding:.75rem 0;border-block-start:1px solid var(--rule)}
 .restriction-row ul{margin:.25rem 0;padding-inline-start:1.3rem;color:var(--ink-2)}
+.policy-settings{margin-bottom:16px}
+.policy-settings[hidden]{display:none}
+.policy-settings h2{font-size:17px;margin:0 0 14px}
+.policy-settings .auto-approve-row{padding-block:12px;border-bottom:1px solid var(--rule)}
+.policy-settings #swapPolicyStatus{margin-top:10px}
 </style>
 </head>
 <body>
@@ -255,28 +260,39 @@ h1{font-size:1.2em;margin:0 0 4px}
   </div>
   <div class="search-box">
     <i class="fas fa-magnifying-glass"></i>
-    <input type="text" id="reqSearchInput" placeholder="ابحث بالاسم أو الاختصار (أيّ طرفٍ بالطلب)...">
+    <input type="text" id="reqSearchInput" placeholder="ابحث باسم أحد الطبيبين أو اختصاره">
   </div>
   <div class="toolbar">
     <button type="button" id="sortBtn"><i class="fas fa-arrow-down-wide-short"></i> الأحدث أولاً</button>
     <button type="button" id="refreshBtn"><i class="fas fa-rotate"></i> تحديث</button>
-    <button type="button" id="exportBtn"><i class="fas fa-file-excel"></i> تحميل سجلّ الشهر Excel</button>
+    <button type="button" id="exportBtn"><i class="fas fa-file-excel"></i> تنزيل سجل الشهر (Excel)</button>
     <button type="button" id="manualAccountToggle"><i class="fas fa-user-plus"></i> تسجيل حساب يدوياً</button>
     <button type="button" id="accountSearchToggle" aria-expanded="false" aria-controls="accountSearchCard"><i class="fas fa-key"></i> تعيين كلمة سرّ جديدة</button>
     <button type="button" id="restrictionsToggle" aria-expanded="false" aria-controls="restrictionsCard"><i class="fas fa-user-slash"></i> إدارة الحظر</button>
-    <a href="swap.html?admin=1" target="_blank" rel="noopener" id="manualRequestLink" class="toolbar-link"><i class="fas fa-plus"></i> إضافة طلب يدويّ</a>
+    <button type="button" id="swapSettingsToggle" aria-expanded="false" aria-controls="swapSettings"><i class="fas fa-sliders"></i> الإعدادات</button>
+    <a href="swap.html?admin=1" target="_blank" rel="noopener" id="manualRequestLink" class="toolbar-link"><i class="fas fa-plus"></i> تقديم طلب نيابة عن الأطباء</a>
   </div>
 
-  <div class="card auto-approve-card" id="autoApproveCard" style="margin-bottom:16px">
+  <section class="card auto-approve-card policy-settings" id="swapSettings" hidden>
+    <h2>إعدادات التبديل والشفت</h2>
     <label class="auto-approve-row">
       <input type="checkbox" id="autoApproveToggle">
       <span class="auto-approve-label">
         <b><i class="fas fa-robot"></i> القبول التلقائي</b>
-        <span class="sub">يقبل فوراً أيّ طلبٍ جديد لا يُخِلّ بالحدّ الأدنى لتوازن الذكور والإناث في خانته — بصرف النظر عمّا إذا كانت هذه اللوحة مفتوحة. الطلبات التي قد تُخِلّ بالتوازن تبقى هنا للمراجعة والقرار اليدويّ كالمعتاد.</span>
+        <span class="sub">يُنفّذ الطلب تلقائياً إذا حافظ على التوازن القائم في المناوبتين. يُحال إلى الإدارة إذا زاد الخلل.</span>
       </span>
     </label>
     <span class="auto-approve-status" id="autoApproveStatus">جارٍ التحقّق من الحالة...</span>
-  </div>
+    <label class="auto-approve-row">
+      <input type="checkbox" id="emergencySwapPolicy" disabled>
+      <span class="auto-approve-label"><b>تقييد تبديل الإسعافات</b><span class="sub">تُبادَل مناوبات الإسعاف بمناوبات إسعاف أخرى. يمكن تبديل الأنواع الأخرى فيما بينها.</span></span>
+    </label>
+    <label class="auto-approve-row">
+      <input type="checkbox" id="splitSwapPolicy" disabled>
+      <span class="auto-approve-label"><b>تقييد طلبات الشفت</b><span class="sub">تُطبّق ضوابط الشفت على الطبيبين المشاركين.</span></span>
+    </label>
+    <p class="sub" id="swapPolicyStatus" role="status"></p>
+  </section>
 
   <div class="card" id="manualAccountCard" hidden style="margin-bottom:16px">
     <div style="font-weight:700;margin-bottom:4px"><i class="fas fa-user-plus"></i> تسجيل حساب يدويّ</div>
@@ -405,30 +421,41 @@ h1{font-size:1.2em;margin:0 0 4px}
   let passcode = null; // في الذاكرة فقط — لا يُحفظ، يُطلب من جديد عند إعادة التحميل
   let requests = [];
   let filter = 'pending';
-  const monthParts = new Intl.DateTimeFormat('en', {
+  const monthFormatter = new Intl.DateTimeFormat('en', {
     timeZone: 'Asia/Damascus', year: 'numeric', month: '2-digit'
-  }).formatToParts(new Date());
-  const currentMonth = ['year', 'month'].map(type => monthParts.find(part => part.type === type).value).join('-');
-  let requestMonth = currentMonth;
+  });
+  let requestMonth = 'current';
+  let renderedMonth;
   let loadingRequests = false;
+
+  function currentMonthKey(date = new Date()) {
+    const parts = monthFormatter.formatToParts(date);
+    return ['year', 'month'].map(type => parts.find(part => part.type === type).value).join('-');
+  }
 
   function dutyMonth(request) {
     return /^\d{4}-\d{2}-\d{2}$/.test(request.shiftDate || '') ? request.shiftDate.slice(0, 7) : '';
   }
 
-  function monthOptions() {
+  function monthOptions(current = currentMonthKey()) {
     const select = el('requestMonth');
-    const months = new Set([currentMonth, requestMonth, ...requests.map(dutyMonth)]);
-    select.replaceChildren(...[...months].filter(Boolean).sort().reverse().map(month => {
+    const months = new Set([current, ...requests.map(dutyMonth)]);
+    if (requestMonth !== 'current') months.add(requestMonth);
+    const label = month => {
       const [year, number] = month.split('-');
-      return new Option(AUH.constants.MONTH_NAMES[Number(number) - 1] + ' ' + year, month);
-    }));
+      return AUH.constants.MONTH_NAMES[Number(number) - 1] + ' ' + year;
+    };
+    select.replaceChildren(
+      new Option(`الشهر الحالي · ${label(current)}`, 'current'),
+      ...[...months].filter(Boolean).sort().reverse().map(month => new Option(label(month), month))
+    );
     if (months.has('')) select.add(new Option('بلا تاريخ مناوبة', ''));
     select.value = requestMonth;
   }
 
-  function monthRequests() {
-    return requests.filter(request => dutyMonth(request) === requestMonth);
+  function monthRequests(current = currentMonthKey()) {
+    const selected = requestMonth === 'current' ? current : requestMonth;
+    return requests.filter(request => dutyMonth(request) === selected);
   }
 
   function submittedAt(stamp) {
@@ -510,28 +537,31 @@ h1{font-size:1.2em;margin:0 0 4px}
   /** معاينةُ أثر النقلة على توازن ذكور وإناث في خانة واحدة — null إن لا قاعدة لهذه الفئة. */
   function genderPreview(date, cat, fromAbbr, toAbbr) {
     const rule = ruleFor(cat);
-    if (!rule || !CTX.ready) return null;
+    if (!CTX.ready) return null;
     const occ = occupantsOn(date, cat);
     if (!occ) return { error: true, cat, date, rule };
 
     const before = countGender(occ);
     const matches = (person, abbr) => normAr(person.abbr || person.name) === normAr(abbr);
     const fromIndex = occ.findIndex(r => matches(r, fromAbbr));
-    const after = rule.exact ? occ.filter((r, i) => i !== fromIndex) : occ.filter(r => !matches(r, fromAbbr));
+    const after = occ.filter((r, i) => i !== fromIndex);
     const hasTo = after.some(r => matches(r, toAbbr));
     if (!hasTo) after.push(CTX.dataset.residents.findByNameOrAbbr(toAbbr) || { abbr: toAbbr });
     const afterCount = countGender(after);
-    const violatesAfter = rule.exact
+    const violatesAfter = rule?.exact
       ? (fromIndex === -1 && !hasTo) || after.length !== rule.minM + rule.minF ||
         afterCount.m !== rule.minM || afterCount.f !== rule.minF
-      : afterCount.m < rule.minM || afterCount.f < rule.minF;
+      : rule
+        ? afterCount.m < Math.min(rule.minM, before.m) || afterCount.f < Math.min(rule.minF, before.f)
+        : Math.abs(afterCount.m - afterCount.f) > Math.abs(before.m - before.f);
     return { cat, date, rule, before, after: afterCount, violatesAfter };
   }
 
   function genderBoxHtml(g) {
     if (!g) return '';
-    const need = g.rule.exact ? 'الديال: طبيب واحد وطبيبة واحدة بالضبط' :
-      g.rule.minF > 0 ? `حدٌّ أدنى: ${g.rule.minM} ذكور و${g.rule.minF} إناث` : `حدٌّ أدنى: ${g.rule.minM} ذكور`;
+    const need = !g.rule ? 'يُقارن التوزيع قبل التبديل وبعده.' : g.rule.exact
+      ? 'الديال: طبيب واحد وطبيبة واحدة.'
+      : g.rule.minF > 0 ? `حد أدنى: ${g.rule.minM} ذكور و${g.rule.minF} إناث` : `حد أدنى: ${g.rule.minM} ذكور`;
     if (g.error) return `<div class="gender-box"><span class="g-head">⚠ توازن ذكور وإناث (${escapeHtml(g.cat)})</span><div class="g-row">تعذّر إيجاد هذا اليوم/الفئة في الجدول الحالي. ${need}</div></div>`;
     return `<div class="gender-box ${g.violatesAfter ? 'warn' : 'ok'}">
       <span class="g-head">${g.violatesAfter ? '⚠' : '✓'} توازن ذكور وإناث — ${escapeHtml(g.cat)} (${fmtDayDate(g.date)})</span>
@@ -603,8 +633,9 @@ h1{font-size:1.2em;margin:0 0 4px}
   const canDecideRequest = r => r.status === 'pending_admin' && r.kind !== 'شفت';
 
   function render() {
-    monthOptions();
-    const monthly = monthRequests();
+    renderedMonth = currentMonthKey();
+    monthOptions(renderedMonth);
+    const monthly = monthRequests(renderedMonth);
     updateTabCounts(monthly);
     const host = el('list');
     let shown = monthly.filter(r => {
@@ -871,8 +902,12 @@ h1{font-size:1.2em;margin:0 0 4px}
     if (document.querySelector('.actions button:disabled')) return; // قرارٌ قيد التنفيذ الآن — لا تزاحمه
     if ([...document.querySelectorAll('.note-input')].some(i => i.value.trim())) return; // ملاحظةٌ قيد الكتابة
     if (selectedIds.size || el('bulkNoteInput').value.trim()) return; // تحديدٌ جماعيّ قائم — لا يُفرَّغ بتحديثٍ صامت
+    if (renderedMonth !== currentMonthKey()) render();
     load();
   }
+  document.addEventListener('visibilitychange', () => {
+    if (passcode && !document.hidden && renderedMonth !== currentMonthKey()) autoRefreshTick();
+  });
   let autoRefreshTimer = null;
   function startAutoRefresh() {
     clearInterval(autoRefreshTimer);
@@ -897,6 +932,43 @@ h1{font-size:1.2em;margin:0 0 4px}
   });
   el('bulkApproveBtn').addEventListener('click', () => bulkDecide('approve'));
   el('bulkRejectBtn').addEventListener('click', () => bulkDecide('reject'));
+
+  const policyInputs = [el('emergencySwapPolicy'), el('splitSwapPolicy')];
+  let savedPolicies;
+  function renderPolicies(policies) {
+    savedPolicies = policies;
+    policyInputs[0].checked = policies.emergencyOnly;
+    policyInputs[1].checked = policies.restrictSplits;
+    policyInputs.forEach(input => { input.disabled = false; });
+  }
+
+  el('swapSettingsToggle').addEventListener('click', event => {
+    const pane = el('swapSettings');
+    pane.hidden = !pane.hidden;
+    event.currentTarget.setAttribute('aria-expanded', String(!pane.hidden));
+    if (pane.hidden || savedPolicies) return;
+    el('swapPolicyStatus').textContent = 'جارٍ تحميل القيود…';
+    AUH.data.swapRequests.swapPolicies().then(policies => {
+      renderPolicies(policies);
+      el('swapPolicyStatus').textContent = '';
+    }).catch(() => { el('swapPolicyStatus').textContent = 'تعذّر تحميل القيود. أغلق الإعدادات ثم افتحها للمحاولة مجدداً.'; });
+  });
+
+  policyInputs.forEach(input => input.addEventListener('change', async () => {
+    policyInputs.forEach(item => { item.disabled = true; });
+    el('swapPolicyStatus').textContent = 'جارٍ الحفظ…';
+    try {
+      const result = await AUH.data.swapRequests.adminSetSwapPolicies(passcode, {
+        emergencyOnly: policyInputs[0].checked, restrictSplits: policyInputs[1].checked
+      });
+      if (result?.state !== 'ok') throw new Error(result?.message);
+      renderPolicies(result.policies);
+      el('swapPolicyStatus').textContent = 'حُفظت الإعدادات.';
+    } catch (error) {
+      renderPolicies(savedPolicies);
+      el('swapPolicyStatus').textContent = error.message || 'تعذّر حفظ الإعدادات.';
+    }
+  }));
 
   function renderAutoApproveStatus(enabled) {
     const status = el('autoApproveStatus');

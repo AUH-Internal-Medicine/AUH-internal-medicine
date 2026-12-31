@@ -441,7 +441,7 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
 /* [hidden] من نفس اختصاصيّة .auth-overlay، فـdisplay:flex أعلاه كان يفوز
    دائماً حتى مع ضبط JS للخاصّية hidden — البوّابة كانت تبقى ظاهرة للأبد
    بعد نجاح الدخول/التسجيل. هذه القاعدة الأقوى تحسم الأمر فعلياً. */
-.auth-overlay[hidden]{display:none}
+.auth-overlay[hidden],#authSessionRetry[hidden]{display:none}
 .auth-card{width:min(520px,100%);background:var(--surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);
   padding:22px 22px 26px;margin-top:6px}
 .auth-head{text-align:center;margin-bottom:16px}
@@ -532,6 +532,12 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
 #passwordRecovery form{margin-block:.65rem}
 #passwordRecovery input[type=email]{width:100%;height:44px;padding:0 13px;border:1px solid var(--rule);border-radius:var(--radius);background:var(--surface-sunk);color:var(--ink);font:inherit}
 #recoveryStatus{min-height:1.5em;color:var(--ink-2)}
+.consent-note{margin-block:10px;padding:10px 12px;background:var(--surface-sunk);border-inline-start:3px solid var(--signal);border-radius:8px;line-height:1.7}
+.request-lane{margin-block:14px}
+.request-lane h3{margin:0 0 8px;font-size:14px;color:var(--ink)}
+.request-lane .req-item{margin-bottom:6px}
+.request-lane .step-hint{padding:8px;color:var(--ink-2)}
+.my-splits .request-lane{margin-block:10px}
 </style>
 </head>
 <body>
@@ -575,6 +581,7 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
       جارٍ التحقّق من جلستك المحفوظة…
     </div>
 
+    <button type="button" class="auth-tutorial-toggle" id="authSessionRetry" hidden>إعادة التحقق من الجلسة المحفوظة</button>
     <div id="authGateForms">
       <!-- تسجيل الدخول -->
       <div id="loginPane">
@@ -773,12 +780,14 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
           <button type="button" id="splitKind" data-kind="شفت"><i class="fas fa-clock"></i> شفت</button>
         </div>
       </div>
+      <p class="step-hint" id="emergencyPolicyNote" hidden>يمكن تبديل مناوبة الإسعاف بمناوبة إسعاف أخرى فقط. إسعاف الباب مخصّص للأطباء الذكور، ويشترط الديال طبيباً وطبيبة.</p>
       <div id="splitHelp" class="split-help" hidden>
         <h3>كيف يعمل الشفت؟</h3>
-        <p>الشفت فقط لمناوبات الإسعاف النهارية (داخلي، باب أو بارد) أيام العطل. الرزنامة بتعرض مناوباتك المؤهّلة، ومنها مناوبات الجمعة والسبت والعطل الرسمية. لازم أنت تقدّم الطلب من حسابك لأن المناوبة باسمك.</p>
-        <p>اتّفق مع زميلك أولاً، وبعدها حدّد مين يأخذ الفترة الأولى من <bdi dir="ltr">9:00 am–3:30 pm</bdi>. الطبيب الثاني يأخذ الفترة المسائية من <bdi dir="ltr">3:30 pm–10:00 pm</bdi>. تقدر تختار أي زميل من اللائحة، حتى لو عنده مناوبة قبلها أو بعدها.</p>
-        <p>الشفت يتسجّل فوراً بعد الإرسال، من غير ما تنتظر موافقة الأدمن. يظهر توزيع الفترتين بجانب اسمك في جدول المناوبات. المناوبة تظلّ كاملةً في عدّادتك، وما بتنحسب مناوبة لزميلك.</p>
-        <p><strong>تسليم المرضى:</strong> عند الساعة <bdi dir="ltr">3:30 pm</bdi>، لازم الطبيب اللي غطّى الفترة النهارية يسلّم كل المرضى للطبيب اللي يستلم الفترة المسائية، ويوضّح حالة كل مريض والإجراءات اللي لسه مطلوبة.</p>
+        <p>يمكن تقسيم مناوبة الإسعاف النهارية في أيام العطل، بما فيها الجمعة والسبت والعطل الرسمية. تُظهر الرزنامة المناوبات التي يمكن تقسيمها.</p>
+        <p>اتفق مع زميلك وحدّد من يغطّي الفترة الأولى من <bdi dir="ltr">9:00 AM – 3:30 PM</bdi>. يغطّي الطبيب الآخر الفترة الثانية حتى <bdi dir="ltr">10:00 PM</bdi>.</p>
+        <p id="splitPolicyNote" hidden>عند تفعيل القيود، لا يجوز لأيّ من الطبيبين المشاركة في أكثر من شفت في اليوم نفسه أو في يومين متتاليين. لا يمكن لطبيب الفترة الأولى أخذ الشفت إذا ناوب ٢٤ ساعة في يوم العطلة السابق.</p>
+        <p>يظهر توزيع الفترتين في جدول المناوبات بعد التسجيل، وتُحتسب المناوبة لصاحبها الأصلي.</p>
+        <p><strong>تسليم المرضى عند <bdi dir="ltr">3:30 PM</bdi></strong> يبلّغ طبيب الفترة الأولى زميله بحالة كل مريض والإجراءات التي ما تزال مطلوبة.</p>
         <div class="resp-note" id="splitResponsibility">
           <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
           <span><b>المناوبة كلها مسؤوليتك.</b> أي تقصير أو مشكلة خلال أي فترة من المناوبة تتحمّل مسؤوليتها أنت، حتى لو حصلت خلال الفترة التي غطّاها زميلك.</span>
@@ -881,17 +890,10 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
     <section class="card step locked" id="s6">
       <div class="step-head"><div class="step-n"><span>6</span></div><h2>تأكيد الطلب</h2></div>
       <div class="summary" id="sumbox"></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px" class="grid2b">
-        <div><label class="fl" for="phone">رقم هاتف مُقدّم الطلب</label>
-          <input type="tel" id="phone" placeholder="09xxxxxxxx" inputmode="tel"></div>
-        <div><label class="fl" for="reason">سبب التبديل</label>
-          <select id="reason">
-            <option value="">اختر السبب...</option>
-            <option>ظرف عائلي</option><option>ظرف صحي</option><option>سفر</option>
-            <option>امتحان أو محاضرة</option><option>تعارض مع مناوبة أخرى</option><option>سبب آخر</option>
-          </select>
-          <input type="text" id="reasonOther" class="reason-other" hidden maxlength="120"
-                 placeholder="اكتب السبب…" autocomplete="off"></div>
+      <p class="step-hint" id="splitValidation" role="status" hidden></p>
+      <div style="margin-top:14px">
+        <label class="fl" for="reason">سبب الطلب (اختياري)</label>
+        <textarea id="reason" rows="2" maxlength="500"></textarea>
       </div>
       <div style="margin-top:12px"><label class="fl" for="notes">ملاحظات (اختياري)</label>
         <textarea id="notes" placeholder="أي تفصيل يساعد على مراجعة الطلب..."></textarea></div>
@@ -902,9 +904,10 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
       <div style="margin-top:8px;font-size:12.5px;color:var(--ink-2)">
         <label class="agree-check" style="display:flex;gap:9px;align-items:flex-start;cursor:pointer">
           <input type="checkbox" id="agree" style="width:auto;height:auto;margin-top:5px">
-          <span id="regularAgreeText">أقرّ بصحّة البيانات أعلاه، وبأنني <b>تحدّثت فعلاً مع الطبيب الآخر وأخذت موافقته</b> على هذا التبديل قبل الإرسال، وأتحمّل مسؤولية هذا الطلب.</span>
-          <span id="splitAgreeText" hidden>زميلي وافق على التقسيم، وأنا مسؤول عن المناوبة كاملةً، بما فيها الفترة التي سيغطّيها.</span>
+          <span id="regularAgreeText">أقرّ بأنّ الطبيب الآخر وافق على الطلب قبل إرساله.</span>
+          <span id="splitAgreeText" hidden>أقرّ بأنّ الطبيب الآخر وافق على تقسيم الفترتين، وأتحمّل مسؤولية المناوبة كاملةً.</span>
         </label>
+        <p class="consent-note" id="consentNotice">سيظهر الطلب لدى الطبيب الآخر في «طلباتي». قد يؤدّي تقديم طلب دون موافقته إلى حظرك من استخدام واجهة التبديل.</p>
         <label id="urgentField" style="gap:9px;align-items:flex-start;cursor:pointer;margin-top:8px">
           <input type="checkbox" id="urgent" style="width:auto;height:auto;margin-top:5px">
           <span><i class="fas fa-triangle-exclamation" style="color:var(--signal)"></i> طلبٌ عاجل (يظهر أولاً عند الأدمن)</span>
@@ -938,7 +941,7 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
         <h3 id="mySplitsTitle">طلبات الشفت</h3>
         <div id="mySplitsList"></div>
       </section>
-      <div id="myRequestsList"><p class="step-hint">جارٍ التحميل...</p></div>
+      <div id="myRequestsList" aria-live="polite"><p class="step-hint">جارٍ التحميل…</p></div>
     </section>
   </aside>
   </div>

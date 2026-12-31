@@ -81,9 +81,8 @@
       this.lecturesCalendarYear = now.getFullYear();
 
       /* --- shifts + on-call tab state -------------------------------------- */
-      this.currentShiftsMonth = this.m;
+      this.currentShiftsMonth = this.today.slice(0, 7);
       this.userSelectedShiftsMonth = false;
-      this.currentDisplayMonth = this.m;
       this.selectedOncallDate = this.today;
       this.oncallYearFilter = 'y1';
 
@@ -129,9 +128,7 @@
 
       this.updateDateBadge();
 
-      document.getElementById('oncallDatePicker').value = this.selectedOncallDate;
-      document.getElementById('monthSelector').value = this.m;
-      document.getElementById('oncallMonthTitle').textContent = this.m + 1;
+      this.syncOncallControls();
 
       this.setupTabs();
       this.setupSearches();
@@ -274,7 +271,7 @@
           this.renderShiftsFromResidents();
           break;
         case 'oncall':
-          document.getElementById('oncallMonthTitle').textContent = this.currentDisplayMonth + 1;
+          this.syncOncallControls();
           this.renderMonthlyCalendar();
           this.showOncallDate(this.selectedOncallDate);
           this.renderOncallRawTable();
@@ -638,7 +635,7 @@
         // The first year keeps every derived feature (statistics, adjustments,
         // evaluation), so its aliases come straight from the main dataset.
         this.res = this.dataset.residents.residents.map(r =>
-          Object.assign(r, { monthlyShift: this.dataset.residents.getShift(r, this.m + 1) })
+          Object.assign(r, { monthlyShift: this.dataset.residents.getShift(r, this.today.slice(0, 7)) })
         );
         this.residentsModel = this.dataset.residents;
       } else {
@@ -755,7 +752,7 @@
         penalties: this.adjustmentPenalties,
         annualHolidays: this.annualHolidays,
         today: this.today,
-        currentMonth: this.m + 1
+        currentMonth: this.today.slice(0, 7)
       });
 
       this.renderAll(options);
@@ -833,6 +830,13 @@
       const el = document.getElementById('currentDateHeader');
       if (!el) return;
       const now = new Date();
+      const date = todayIso();
+      if (date !== this.today) {
+        this.today = date;
+        this.m = now.getMonth();
+        this.mn = MONTH_NAMES[this.m];
+        if (this.dataset) this.applyDataset(this.dataset, { preserveScroll: true });
+      }
       const weekday = now.toLocaleDateString('en-US', { weekday: 'long' });
       el.setAttribute('dir', 'ltr');
       // <bdi> keeps the Arabic month from swallowing the year: without it the
@@ -969,7 +973,7 @@
     }
 
     getPreferredShiftMonth() {
-      return this.residentsModel.getPreferredShiftMonth(this.m + 1);
+      return this.residentsModel.getPreferredShiftMonth(this.today.slice(0, 7));
     }
   }
 

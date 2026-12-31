@@ -196,7 +196,7 @@
     defaultYear: 1,
 
     /** localStorage cache. Bump `cacheVersion` to invalidate every visitor's cache. */
-    cacheVersion: 'hc_v65',
+    cacheVersion: 'hc_v66',
     get cacheKey() {
       return `${this.cacheVersion}_${this.buildId}`;
     },
@@ -239,7 +239,8 @@
     // إظهارُه 2026-11-20 لإطلاق استبيان شهر 12 (كان مخفياً منذ 2026-11-07
     // أيّامَ استبيان شهر 11، بعد أن أُغلق بابُ تعبئته).
     { id: 'survey12', icon: '<i class="fas fa-clipboard-question"></i>', label: 'استبيان شهر 12', highlight: 'survey', hidden: true },
-    { id: 'survey01', icon: '<i class="fas fa-clipboard-question"></i>', label: 'استبيان شهر 1', highlight: 'january', hidden: !CONFIG.januarySurvey.endpoint },
+    // يبقى استبيان كانون الثاني متاحاً من رابطه المباشر.
+    { id: 'survey01', icon: '<i class="fas fa-clipboard-question"></i>', label: 'استبيان شهر 1', highlight: 'january', hidden: true },
     // تبديل المناوبات — صفحةٌ منفصلة (`swap.html`) لا تبويبٌ داخل هذه
     // الصفحة، فلها `href` بدل `id` فعليّ في التوجيه: `buildNav()` في
     // `views/layout.js` يرسمها رابطاً `<a>` لا زرّ `<button data-tab>`،

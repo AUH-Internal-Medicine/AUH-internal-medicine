@@ -325,7 +325,7 @@
         if (this.teamedCategory(cn, isFirstYear) && /نهاري|ليلي/.test(normAr(cn))) {
           const assigned = this.buildOncallCategoriesForDate(onc.date, [onc], this.oncHeaders, 1)[cn] || [];
           if (assigned.length) {
-            const teams = this.rebalanceNightInternalTeams(cn, this.splitIntoTeams(assigned, 3));
+            const teams = this.splitIntoTeams(assigned);
             team = teams.findIndex(members => members.some(person =>
               exactNameMatch(person.abbr, r.abbr) || exactNameMatch(person.name, r.name))) + 1;
           }
@@ -425,7 +425,7 @@
     const cm = this.getPreferredShiftMonth();
     h += `<div class="collapsible-section"><button class="collapsible-btn open" onclick="toggleCollapsible(this)"><span><i class="fas fa-clipboard-list"></i> الفرز</span><i class="fas fa-chevron-down"></i></button><div class="collapsible-content show">`;
     if (allMonths.length > 0) {
-      h += `<div style="margin-bottom:12px;"><select class="month-selector" id="myInfoShiftMonth" onchange="app.updateMyInfoShift('${r.name.replace(/'/g, "\\'")}', '${r.abbr.replace(/'/g, "\\'")}')">${allMonths.map(m => `<option value="${m.month}"${m.month === cm ? ' selected' : ''}>${m.label || 'فرز شهر ' + m.month}</option>`).join('')}</select></div><div id="myInfoShiftContent"></div>`;
+      h += `<div style="margin-bottom:12px;"><select class="month-selector" id="myInfoShiftMonth" onchange="app.updateMyInfoShift('${r.name.replace(/'/g, "\\'")}', '${r.abbr.replace(/'/g, "\\'")}')">${allMonths.map(m => `<option value="${m.key}"${m.key === cm ? ' selected' : ''}>${AM[m.month - 1]} ${m.year}</option>`).join('')}</select></div><div id="myInfoShiftContent"></div>`;
     } else {
       h += '<p style="color:var(--text-secondary);">لا توجد بيانات فروز.</p>';
     }
@@ -495,11 +495,11 @@
     const select = document.getElementById('myInfoShiftMonth');
     if (!container || !select) return;
 
-    const month = parseInt(select.value, 10);
+    const month = select.value;
     const model = this.residentsModel;
-    const hasColumn = model.getShiftMonths().some(m => m.month === month);
+    const hasColumn = model.getShiftMonths().some(m => m.key === month);
 
-    if (!hasColumn || model.isFutureMonthAutoCopy(month, this.m + 1)) {
+    if (!hasColumn || model.isFutureMonthAutoCopy(month, this.today.slice(0, 7))) {
       container.innerHTML = '<p style="color:var(--text-secondary);">لا توجد بيانات لهذا الشهر.</p>';
       return;
     }

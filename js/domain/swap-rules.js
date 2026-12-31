@@ -97,10 +97,18 @@
     return 'منوع';
   }
 
+  function isEmergencyDuty(category) {
+    return /^(?:اسعاف(?: |$)|(?:داخلي|بارد|باب|مركز) (?:نهاري|صباحي|ليلي)$)/.test(normAr(category));
+  }
+
+  function exchangeAllowed(first, second, emergencyOnly) {
+    return !emergencyOnly || isEmergencyDuty(first) === isEmergencyDuty(second);
+  }
+
   /** إسعاف باب — نهاري أو ليلي — حصراً للأطباء الذكور. */
   function isDoorDuty(cat) {
     const n = normAr(cat || '');
-    return n.includes(normAr('اسعاف')) && n.includes(normAr('باب'));
+    return isEmergencyDuty(n) && /(?:^| )باب(?: |$)/.test(n);
   }
 
   const isMale = doc => normAr((doc && doc.gender) || '') === normAr('طبيب');
@@ -156,7 +164,10 @@
     const schedule = AUH.domain.oncallSchedule;
     const residents = ds.residents;
     const oncall = ds.oncall;
-    const holidays = new Set(((ds.holidays && ds.holidays.list) || []).map(h => h.date).filter(Boolean));
+    const holidays = new Set([
+      ...(ds.rules?.annualHolidays || []),
+      ...((ds.holidays && ds.holidays.list) || []).map(h => h.date).filter(Boolean)
+    ]);
 
     const roster = (residents.residents || [])
       .filter(r => r && r.name)
@@ -207,7 +218,7 @@
   AUH.domain.swapRules = {
     keyOf, dutiesOf,
     sameDuty, afterExchange, evaluate,
-    dutyGroup, isDoorDuty, isMale, genderBlocked,
+    dutyGroup, exchangeAllowed, isDoorDuty, isMale, genderBlocked,
     coverFeasible, swapFeasible, feasibleSwaps, dutiesAfter,
     buildDutyIndex
   };

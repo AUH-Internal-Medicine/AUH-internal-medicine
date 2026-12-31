@@ -15,6 +15,13 @@
   const log = AUH.log;
 
   const UNSPECIFIED = 'غير محدد';
+  const LEGACY_ROTATION_YEAR = 2026;
+  const periodKey = (year, month) => `${year}-${String(month).padStart(2, '0')}`;
+  const asPeriod = value => Number.isInteger(value) ? periodKey(LEGACY_ROTATION_YEAR, value) : value;
+  const offsetPeriod = (key, delta) => {
+    const [year, month] = key.split('-').map(Number);
+    return AUH.dates.monthKey(AUH.dates.toIso(new Date(year, month - 1 + delta, 1)));
+  };
 
   /**
    * @param {Array<Array<string>>} table raw `[headerRow, ...rows]`
@@ -33,7 +40,15 @@
     const resolution = headersApi.resolveColumns(headerRow, source);
     const get = headersApi.createAccessor(resolution.map);
 
-    const shiftMonths = resolution.patterns.shiftByMonth || [];
+    const periods = new Map();
+    for (const column of resolution.patterns.shiftByMonth || []) {
+      const [month, year = LEGACY_ROTATION_YEAR] = column.period.split(/\s*[-–—]\s*/).map(Number);
+      if (month < 1 || month > 12) continue;
+      const key = periodKey(year, month);
+      const explicitYear = /[-–—]/.test(column.period);
+      if (!periods.has(key) || explicitYear) periods.set(key, { ...column, month, year, key });
+    }
+    const shiftMonths = [...periods.values()].sort((a, b) => a.key.localeCompare(b.key));
     const oncallMonths = resolution.patterns.oncallsByMonth || [];
     const namedMonths = (resolution.patterns.oncallsByMonthName || []).map(m => ({
       col: m.col, month: AR_MONTH_NUM[(m.monthName || '').trim()] || 0
@@ -51,7 +66,7 @@
       const shifts = {};
       shiftMonths.forEach(m => {
         const v = (row[m.col] || '').trim();
-        if (v) shifts[m.month] = v;
+        if (v) shifts[m.key] = v;
       });
 
       const oncallCounts = {};
@@ -106,7 +121,7 @@
       /** The shift value for a given resident + month ('' when unassigned). */
       getShift(resident, month) {
         if (!resident) return '';
-        const v = (resident.shifts || {})[month] || '';
+        const v = (resident.shifts || {})[asPeriod(month)] || '';
         return v === UNSPECIFIED ? '' : v;
       },
 
@@ -116,9 +131,10 @@
       },
 
       /** True when at least one resident has a real (non-placeholder) value that month. */
-      hasShiftDataForMonth(month) {
-        if (!shiftMonths.some(m => m.month === month)) return false;
-        if (this.isFutureMonthAutoCopy(month)) return false;
+      hasShiftDataForMonth(month, current) {
+        month = asPeriod(month);
+        if (!periods.has(month)) return false;
+        if (this.isFutureMonthAutoCopy(month, current)) return false;
         return residents.some(r => {
           const v = (r.shifts || {})[month];
           return v && v !== UNSPECIFIED;
@@ -131,10 +147,11 @@
        * treated as "no data yet" so the UI does not present a fake rotation.
        */
       isFutureMonthAutoCopy(month, currentMonth) {
-        const current = Number.isInteger(currentMonth) ? currentMonth : new Date().getMonth() + 1;
-        if (month <= current) return false;
-        const prev = month === 1 ? 12 : month - 1;
-        if (!shiftMonths.some(m => m.month === month) || !shiftMonths.some(m => m.month === prev)) return false;
+        month = asPeriod(month);
+        const current = asPeriod(currentMonth) || AUH.dates.monthKey(AUH.dates.todayIso());
+        if (!month || month <= current) return false;
+        const prev = offsetPeriod(month, -1);
+        if (!periods.has(month) || !periods.has(prev)) return false;
 
         let compared = 0;
         let same = 0;
@@ -159,26 +176,26 @@
        * month that has data.
        */
       getPreferredShiftMonth(currentMonth) {
-        const current = Number.isInteger(currentMonth) ? currentMonth : new Date().getMonth() + 1;
+        const current = asPeriod(currentMonth) || AUH.dates.monthKey(AUH.dates.todayIso());
         if (!shiftMonths.length) return current;
 
-        const next = current === 12 ? 1 : current + 1;
-        if (this.hasShiftDataForMonth(next)) return next;
-        if (this.hasShiftDataForMonth(current)) return current;
+        const next = offsetPeriod(current, 1);
+        if (this.hasShiftDataForMonth(next, current)) return next;
+        if (this.hasShiftDataForMonth(current, current)) return current;
 
-        const withData = shiftMonths.filter(m => this.hasShiftDataForMonth(m.month));
-        if (withData.length) return withData[withData.length - 1].month;
+        const withData = shiftMonths.filter(m => m.key <= current && this.hasShiftDataForMonth(m.key, current));
+        if (withData.length) return withData[withData.length - 1].key;
 
-        return shiftMonths[shiftMonths.length - 1].month;
+        return current;
       },
 
       /** Rotations actually done so far — every month up to `upToMonth` with a value. */
       getRotationsSoFar(resident, upToMonth) {
         if (!resident) return [];
-        const limit = Number.isInteger(upToMonth) ? upToMonth : new Date().getMonth() + 1;
+        const limit = asPeriod(upToMonth) || AUH.dates.monthKey(AUH.dates.todayIso());
         return shiftMonths
-          .filter(m => m.month <= limit)
-          .map(m => ({ month: m.month, label: m.label, value: (resident.shifts || {})[m.month] || '' }))
+          .filter(m => m.key <= limit)
+          .map(m => ({ month: m.month, key: m.key, label: m.label, value: (resident.shifts || {})[m.key] || '' }))
           .filter(x => x.value);
       },
 
@@ -188,7 +205,7 @@
         const groups = {};
         for (const r of residents) {
           if (opts.joinedOnly !== false && !isJoined(r.st)) continue;
-          const value = (r.shifts || {})[month];
+          const value = (r.shifts || {})[asPeriod(month)];
           if (!value || value === UNSPECIFIED) continue;
           (groups[value] = groups[value] || []).push(r);
         }

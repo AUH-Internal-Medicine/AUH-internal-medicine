@@ -1951,3 +1951,43 @@ body.dark-mode .jan-survey{--jan-selected-text:var(--paper)}
 .jan-deadline-closed{background:var(--signal-soft);border-color:var(--signal)}
 .jan-partner-results:empty,.jan-status:empty,.jan-deadline:empty{display:none}
 @media(max-width:480px){.jan-actions .jan-button{width:100%}}
+
+/* On-call calendar and roster */
+#oncall-tab .oncall-controls{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto auto;align-items:center;background:var(--surface);border-color:var(--rule);gap:10px}
+#oncall-tab .month-stepper{min-width:0}
+#oncall-tab .month-stepper :is(input,select){width:100%;min-width:0;background:var(--surface-sunk);box-shadow:none}
+#oncall-tab .calendar-grid{
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  grid-template-rows:auto;
+  grid-auto-rows:clamp(44px,5.4vw,66px);
+  gap:4px;
+}
+#oncall-tab .calendar-day{
+  aspect-ratio:auto;
+  min-block-size:0;
+  justify-content:center;
+  padding:0 2px;
+  font-family:inherit;
+  font-size:13px;
+  line-height:1;
+}
+#oncall-tab .calendar-day.empty{background:transparent;border-color:transparent}
+#oncall-tab .calendar-day:not(.empty):hover{transform:none;box-shadow:none}
+#oncall-tab .calendar-day:is(.today,.selected-day){box-shadow:inset 0 0 0 1px var(--primary)}
+#oncall-tab .calendar-day:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
+#oncall-tab .calendar-holiday-name{position:absolute;inset-inline:2px;inset-block-end:3px;margin:0;font-size:9px}
+#oncall-tab .calendar-day.official-holiday{padding-block-end:8px}
+#oncall-tab .calendar-day.official-holiday:is(.today,.selected-day,:hover) .calendar-holiday-name{color:inherit}
+#oncall-tab .oncall-day-card{background:var(--surface);border-color:var(--rule)}
+#oncall-tab .oncall-card-head{align-items:center;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--rule)}
+#oncall-tab .oncall-card-head h3{margin:0}
+#oncall-tab .oncall-categories-grid{align-items:stretch;gap:8px}
+#oncall-tab .oncall-category{min-width:0;padding:12px;background:var(--surface-sunk);border:1px solid var(--rule);border-inline-start:3px solid var(--primary)}
+#oncall-tab .oncall-category.holiday{border-inline-start-color:var(--ochre)}
+#oncall-tab .oncall-team{background:var(--surface);padding:7px 8px}
+#oncall-tab .oncall-teams{gap:5px}
+#oncall-tab .oncall-team .oncall-name-tag{padding-block:4px}
+@media(max-width:900px){#oncall-tab .oncall-controls{display:flex;flex-flow:row wrap}#oncall-tab .month-stepper{flex:1 1 180px}}
+@media(max-width:480px){#oncall-tab .oncall-controls>label{display:none}#oncall-tab .month-stepper{flex-basis:100%}}
+
+#oncall-tab #monthSelector{appearance:auto;padding-inline:10px}

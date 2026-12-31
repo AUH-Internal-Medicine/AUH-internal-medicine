@@ -380,37 +380,63 @@
     }
   }
 
+  function sessionWasRejected(result) {
+    if (!result || result.state !== 'error') return false;
+    if (result.code === 'session_invalid' || result.code === 'session_expired') return true;
+    // Older deployments report rejection in Arabic without a status code.
+    const message = normAr(result.message || '').replace(/\.$/, '');
+    return [
+      'الجلسة غير صالحة', 'انتهت الجلسة — سجّل الدخول من جديد', 'الحساب غير موجود'
+    ].some(reason => message === normAr(reason));
+  }
+
+  async function restoreSavedSession() {
+    const token = AUH.storage.get(TOKEN_KEY);
+    if (!token) { showGate(); return; }
+
+    const checking = el('authGateChecking');
+    const forms = el('authGateForms');
+    const retry = el('authSessionRetry');
+    showGate();
+    checking.hidden = false;
+    forms.hidden = true;
+    retry.hidden = true;
+    setGateError('login', '');
+
+    let result;
+    try {
+      result = await AUH.data.accounts.validateSession(token);
+    } catch {
+      // The server may still recognize this session once the connection recovers.
+    }
+    if (AUH.storage.get(TOKEN_KEY) !== token) return;
+    checking.hidden = true;
+    if (result?.state === 'ok') {
+      hideGate({ abbr: result.abbr, name: result.name });
+      return;
+    }
+
+    forms.hidden = false;
+    if (sessionWasRejected(result)) {
+      AUH.storage.remove(TOKEN_KEY);
+      setGateError('login', result.message || 'انتهت الجلسة. سجّل الدخول من جديد.');
+      return;
+    }
+
+    setGateError('login', 'تعذّر التحقق من الجلسة المحفوظة. أعد المحاولة.');
+    retry.hidden = false;
+  }
+
   function boot() {
     wireEvents();
     loadResidentsForPicker();
 
     if (ADMIN_MODE) { el('authGate').hidden = true; return; }
-    initFeatureBanner(); // لا إشعار ميزاتٍ جديدة أثناء إدخال الأدمن طلباً يدوياً نيابةً عن أحد
+    initFeatureBanner();
+    el('authSessionRetry').onclick = restoreSavedSession;
 
-    const afterGuide = () => {
-      const token = AUH.storage.get(TOKEN_KEY);
-      if (!token) { showGate(); return; }
-
-      // جلسةٌ محفوظة («تذكّرني») — تحقّقٌ صامت قبل إظهار أي شيء.
-      showGate();
-      el('authGateChecking').hidden = false;
-      el('authGateForms').hidden = true;
-      AUH.data.accounts.validateSession(token)
-        .then(res => {
-          el('authGateChecking').hidden = true;
-          if (res && res.state === 'ok') { hideGate({ abbr: res.abbr, name: res.name }); return; }
-          AUH.storage.remove(TOKEN_KEY);
-          el('authGateForms').hidden = false;
-        })
-        .catch(() => {
-          el('authGateChecking').hidden = true;
-          el('authGateForms').hidden = false;
-        });
-    };
-
-    // الدليل المصوَّر يُعرض أوّل زيارةٍ فقط (بزرّ تخطٍّ)، قبل أي شيءٍ آخر.
-    if (!AUH.storage.get(GUIDE_SEEN_KEY)) showGuide(afterGuide);
-    else afterGuide();
+    if (AUH.storage.get(TOKEN_KEY) || AUH.storage.get(GUIDE_SEEN_KEY)) restoreSavedSession();
+    else showGuide(showGate);
   }
 
   document.addEventListener('DOMContentLoaded', boot);

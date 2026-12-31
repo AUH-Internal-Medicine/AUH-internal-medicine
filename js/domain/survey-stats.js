@@ -308,19 +308,19 @@
       const values = [];
       const detail = [];
       const shifts = res.shifts || {};
-      for (const month of Object.keys(shifts).sort((a, b) => a - b)) {
+      for (const month of Object.keys(shifts).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))) {
         const text = String(shifts[month] || '').trim();
         if (!text) continue;
         const key = matchRotationKey(text, items);
         if (key && index.has(key)) {
           values.push(index.get(key));
-          detail.push({ month: Number(month), text, value: index.get(key) });
+          detail.push({ month: Number(month.slice(-2)), period: month, text, value: index.get(key) });
         } else {
           /* شهرٌ بفرزٍ غير مقيَّم **لا يُحتسب صفراً ولا يُحتسب شهراً**:
            * الصفر يجعل صاحبه يبدو مرتاحاً وهو لم يُقَس، وعدُّه شهراً يخفض
            * متوسّطه بلا سبب. يُطرح من الحساب ويُعرض عدده. */
           unrated.set(text, (unrated.get(text) || 0) + 1);
-          detail.push({ month: Number(month), text, value: null });
+          detail.push({ month: Number(month.slice(-2)), period: month, text, value: null });
         }
       }
       if (!values.length) continue;

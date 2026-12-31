@@ -62,7 +62,7 @@
       },
       patterns: {
         /** "فرز شهر 8" → the resident's rotation for month 8. */
-        shiftByMonth: { regex: /^فرز\s*شهر\s*(\d{1,2})$/, field: 'month', label: 'الفرز الشهري' },
+        shiftByMonth: { regex: /^(?:فرز\s*(?:شهر\s*)?|شهر\s*)(\d{1,2}(?:\s*[-–—]\s*\d{4})?)$/, numeric: false, field: 'period', label: 'الفرز الشهري' },
         /** "مناوبات شهر 8" → number of on-calls assigned that month (informational). */
         oncallsByMonth: { regex: /^مناوبات\s*شهر\s*(\d{1,2})$/, field: 'month', label: 'عدد مناوبات الشهر' }
       },
