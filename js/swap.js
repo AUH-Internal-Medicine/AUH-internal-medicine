@@ -558,7 +558,7 @@
     });
   }
 
-  function chooseRecipient(doc) {
+  function chooseRecipient(doc, counterpart = null) {
     if (doc && S.from && keyOf(doc) === keyOf(S.from)) {
       toast('لا يمكن اختيار نفس الطبيب في الطرفين', true);
       $('q2').value = '';
@@ -569,18 +569,21 @@
       doc = null;
     }
     S.to = doc;
-    S.back = null;
+    S.back = doc ? counterpart : null;
     S.splitFirst = '';
+    $('agree').checked = false;
     if (doc) $('q2').value = doc.name;
     if (doc && S.shift) {
-      const month = S.months.indexOf(S.shift.date.slice(0, 7));
+      const month = S.months.indexOf((S.back || S.shift).date.slice(0, 7));
       if (month >= 0) S.m2 = month;
     }
     chosenBox($('ch2'), doc, () => { $('q2').value = ''; chooseRecipient(null); });
     refresh();
     if (doc && S.shift && !isSplit()) {
       const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-      $('s5').scrollIntoView({ behavior, block: 'start' });
+      const step = $(S.back ? 's6' : 's5');
+      if (S.back) step.focus({ preventScroll: true });
+      step.scrollIntoView({ behavior, block: 'start' });
     }
   }
 
@@ -741,7 +744,11 @@
   function renderSplitControls() {
     const splitting = isSplit();
     $('splitHelp').hidden = !splitting;
-    $('splitPolicyNote').hidden = policies.restrictSplits !== true;
+    const policyStatus = $('splitPolicyStatus');
+    const statusText = policies.restrictSplits === true ? 'هذه القيود مفعّلة حالياً.'
+      : policies.restrictSplits === false ? 'هذه القيود غير مفعّلة حالياً.'
+      : 'تسري هذه القيود عند تفعيلها من الإدارة.';
+    if (policyStatus.textContent !== statusText) policyStatus.textContent = statusText;
     $('emergencyPolicyNote').hidden = S.kind !== 'تبديل' || policies.emergencyOnly !== true;
     if (ADMIN_MODE) {
       $('regularAgreeText').textContent = 'أؤكد موافقة الطبيبين على الطلب.';
@@ -906,7 +913,12 @@
       if (state.pick) click = ` data-date="${iso}"`;
       badge = state.badge || '';
 
-      const tags = mine.map(x => `<span class="tag">${escapeHtml(x.cat)}</span>`).join('');
+      const tags = mine.map(duty => {
+        const label = escapeHtml(duty.cat);
+        if (!mode.canPickDuty) return `<span class="tag">${label}</span>`;
+        if (!mode.canPickDuty(duty)) return `<span class="tag unavailable" data-unavailable>${label}</span>`;
+        return `<button type="button" class="tag duty-picker" data-duty="${label}" aria-label="${label} · ${iso}">${label}</button>`;
+      }).join('');
       cells.push(`<div class="${cls.join(' ')}"${click}><span class="dn">${d}</span>${tags}` +
         (badge ? `<span class="why">${escapeHtml(badge)}</span>` : '') + '</div>');
     }
@@ -914,15 +926,17 @@
   }
 
   function renderSwapPicker(host, y, m, month, { from, to, shift, back }) {
-    const options = feasibleSwaps(from, shift, to);
+    const options = feasibleSwaps(from, shift, to).filter(duty => duty.date.startsWith(month));
+    const allowed = new Set(options);
     const optionDates = new Set(options.map(d => d.date));
     const duties = dutiesOf(to);
     const inMonth = duties.filter(d => d.date.startsWith(month)).length;
 
     const grid = monthGrid(y, m, month, duties, {
+      canPickDuty: duty => allowed.has(duty),
       cell: (iso, mine) => {
         if (!mine.length) return {};
-        if (back && back.date === iso) return { cls: 'pick swappable sel' };
+        if (back && back.date === iso) return { cls: 'pick swappable sel', pick: true };
         // A day is offered when ANY duty on it can be traded — including a duty
         // on my own date, which is a real swap (ليلي ↔ نهاري on the one day).
         if (optionDates.has(iso)) return { cls: 'pick swappable', pick: true };
@@ -1014,6 +1028,20 @@
     const { monthIndex, months } = candidateCalendar;
     candidateCalendar.monthIndex = Math.min(months.length - 1, Math.max(0, monthIndex + delta));
     renderCandidateCalendar();
+  }
+
+  function selectCounterpart(target, selection, dialog = null) {
+    if (!selection || selection.kind !== 'تبديل' || target.closest('[data-unavailable]')) return;
+    const cell = target.closest('.day[data-date]');
+    if (!cell) return;
+    const { from, shift, to } = selection;
+    const category = target.closest('[data-duty]')?.dataset.duty;
+    const duty = feasibleSwaps(from, shift, to).find(option =>
+      option.date === cell.dataset.date && (!category || option.cat === category));
+    if (!duty) return;
+
+    if (dialog) dialog.close();
+    chooseRecipient(to, duty);
   }
 
   /* ---------------------------------------------------------- save as image */
@@ -1715,24 +1743,9 @@
     $('candidateCalendar').addEventListener('close', () => { candidateCalendar = null; });
     $('candidateCalendarPrev').addEventListener('click', () => stepCandidateCalendar(-1));
     $('candidateCalendarNext').addEventListener('click', () => stepCandidateCalendar(1));
-    $('candidateCalendarBody').addEventListener('click', e => {
-      const cell = e.target.closest('.day[data-date]');
-      if (!cell || !candidateCalendar || candidateCalendar.kind !== 'تبديل') return;
-      const { from, shift, to } = candidateCalendar;
-      candidateCalendar.back = feasibleSwaps(from, shift, to).find(duty => duty.date === cell.dataset.date) || null;
-      renderCandidateCalendar();
-    });
-
-    $('cal2').addEventListener('click', e => {
-      const cell = e.target.closest('.day[data-date]');
-      if (!cell || S.kind !== 'تبديل') return;
-      // a day may carry more than one duty; take the first that is tradable
-      const opts = feasibleSwaps(S.from, S.shift, S.to)
-        .filter(d => d.date === cell.dataset.date);
-      if (!opts.length) return;
-      S.back = opts[0];
-      refresh();
-    });
+    $('candidateCalendarBody').addEventListener('click', e =>
+      selectCounterpart(e.target, candidateCalendar, $('candidateCalendar')));
+    $('cal2').addEventListener('click', e => selectCounterpart(e.target, S));
 
     const step = (which, delta) => {
       if (which === 1) S.m1 = Math.min(S.months.length - 1, Math.max(0, S.m1 + delta));

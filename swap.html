@@ -518,6 +518,13 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
 .split-help{margin:14px 0 0;padding:12px 14px;border:1px solid var(--rule);border-radius:10px}
 .split-help h3{margin:0 0 6px;font-size:1rem}
 .split-help p{margin:6px 0}
+.split-policy{margin-block:12px;padding:10px 12px;border-inline-start:3px solid var(--primary);background:var(--surface-sunk);border-radius:var(--radius)}
+.split-policy h4{font-size:13.5px;margin:0}
+.split-policy p{color:var(--ink-2)}
+.split-policy ul{margin-block:6px 0;padding-inline-start:19px}
+.day .duty-picker{border:0;cursor:pointer;font-family:inherit}
+.day .duty-picker:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.day .tag.unavailable{background:var(--surface-sunk);color:var(--ink-2);cursor:default}
 .split-help .resp-note{margin:10px 0 0}
 .my-splits{border-bottom:1px solid var(--rule);margin-bottom:12px;padding-bottom:8px}
 .my-splits h3{font-size:14px;margin:0 0 10px}
@@ -539,6 +546,10 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
 .request-lane .step-hint{padding:8px;color:var(--ink-2)}
 .my-splits .request-lane{margin-block:10px}
 </style>
+<meta name="app-build" content="__BUILD_ID__">
+<meta name="app-published-at" content="__PUBLISHED_AT__">
+<link rel="stylesheet" href="assets/site-version.css?v=__BUILD_ID__">
+<script src="js/views/site-version.js?v=__BUILD_ID__" defer></script>
 </head>
 <body>
 
@@ -785,7 +796,15 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
         <h3>كيف يعمل الشفت؟</h3>
         <p>يمكن تقسيم مناوبة الإسعاف النهارية في أيام العطل، بما فيها الجمعة والسبت والعطل الرسمية. تُظهر الرزنامة المناوبات التي يمكن تقسيمها.</p>
         <p>اتفق مع زميلك وحدّد من يغطّي الفترة الأولى من <bdi dir="ltr">9:00 AM – 3:30 PM</bdi>. يغطّي الطبيب الآخر الفترة الثانية حتى <bdi dir="ltr">10:00 PM</bdi>.</p>
-        <p id="splitPolicyNote" hidden>عند تفعيل القيود، لا يجوز لأيّ من الطبيبين المشاركة في أكثر من شفت في اليوم نفسه أو في يومين متتاليين. لا يمكن لطبيب الفترة الأولى أخذ الشفت إذا ناوب ٢٤ ساعة في يوم العطلة السابق.</p>
+        <section class="split-policy" aria-labelledby="splitPolicyTitle">
+          <h4 id="splitPolicyTitle">قيود الشفت</h4>
+          <p id="splitPolicyStatus" role="status">تسري هذه القيود عند تفعيلها من الإدارة.</p>
+          <ul>
+            <li>لا يجوز لأيّ من الطبيبين المشاركة في شفتين في اليوم نفسه.</li>
+            <li>لا يجوز لأيّ من الطبيبين المشاركة في شفت في يومين متتاليين.</li>
+            <li>لا يستطيع الطبيب تغطية الفترة الأولى (٩ صباحاً إلى ٣:٣٠ مساءً) إذا ناوب ٢٤ ساعة في يوم العطلة السابق.</li>
+          </ul>
+        </section>
         <p>يظهر توزيع الفترتين في جدول المناوبات بعد التسجيل، وتُحتسب المناوبة لصاحبها الأصلي.</p>
         <p><strong>تسليم المرضى عند <bdi dir="ltr">3:30 PM</bdi></strong> يبلّغ طبيب الفترة الأولى زميله بحالة كل مريض والإجراءات التي ما تزال مطلوبة.</p>
         <div class="resp-note" id="splitResponsibility">
@@ -887,7 +906,7 @@ input::placeholder,textarea::placeholder{color:#a8afb6;font-weight:500}
     </section>
 
     <!-- 6 ----------------------------------------------------------------->
-    <section class="card step locked" id="s6">
+    <section class="card step locked" id="s6" tabindex="-1">
       <div class="step-head"><div class="step-n"><span>6</span></div><h2>تأكيد الطلب</h2></div>
       <div class="summary" id="sumbox"></div>
       <p class="step-hint" id="splitValidation" role="status" hidden></p>
