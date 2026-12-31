@@ -2001,6 +2001,9 @@ body.dark-mode .jan-survey{--jan-selected-text:var(--paper)}
 .myinfo-colleague-search{display:flex;align-items:center;gap:8px;inline-size:min(100%,340px);padding-inline:10px;border:1px solid var(--rule);background:var(--surface-sunk);border-radius:var(--radius-sm);color:var(--primary)}
 .myinfo-colleague-search:focus-within{outline:2px solid var(--primary);outline-offset:1px}
 .myinfo-colleague-search input{min-width:0;flex:1;min-height:42px;border:0;background:transparent;color:var(--ink);font:inherit;outline:none}
+.myinfo-colleague-filter{display:inline-flex;align-items:center;gap:8px;margin-block-start:8px;min-height:36px;padding:4px 9px;border:1px solid var(--rule);border-radius:var(--radius-sm);color:var(--ink);font-size:13px;cursor:pointer}
+.myinfo-colleague-filter:has(input:checked){background:var(--primary-soft);border-color:var(--primary)}
+.myinfo-colleague-filter input{accent-color:var(--primary)}
 .myinfo-shared-group{margin-block-start:14px}
 .myinfo-shared-group h4{margin-block-end:6px;font-size:14px}
 .myinfo-shared-group>p{margin-block:4px 8px;color:var(--ink-2);font-size:13px}

@@ -22,6 +22,11 @@
     return label === 'ليلي' ? 'ليلي' : 'نهاري';
   }
 
+  function followingMonth(month) {
+    const [year, number] = month.split('-').map(Number);
+    return new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 7);
+  }
+
   AUH.views.myInfo = {
 
   searchMe(term) {
@@ -278,13 +283,15 @@
     return people.size ? { period, people: [...people.values()] } : null;
   },
 
-  buildMyInfoSharedDuties(resident, cohort, duties) {
+  buildMyInfoSharedDuties(resident, cohort, duties, excludeInternal = false) {
     const byResident = new Map(cohort.filter(person => !sameResident(person, resident)).map(person =>
       [residentKey(person), { name: person.name, abbr: person.abbr, duties: new Map(), upcoming: new Map() }]));
     const month = this.today.slice(0, 7);
+    const nextMonth = followingMonth(month);
     for (const duty of duties) {
+      if (excludeInternal && /^(?:اسعاف )?داخلي (?:نهاري|صباحي|ليلي)$/.test(normAr(duty.cat))) continue;
       const completed = duty.isVolunteerDuty || duty.date < this.today;
-      if (!completed && !duty.date.startsWith(month)) continue;
+      if (!completed && ![month, nextMonth].includes(duty.date.slice(0, 7))) continue;
       const key = duty.date + ':' + normAr(duty.cat);
       for (const colleague of duty.colleagues) {
         const person = byResident.get(residentKey(colleague));
@@ -297,11 +304,15 @@
       duties: [...person.duties.values()].sort((a, b) => b.date.localeCompare(a.date)),
       upcoming: [...person.upcoming.values()].sort((a, b) => a.date.localeCompare(b.date))
     })).sort((a, b) => b.duties.length - a.duties.length || a.name.localeCompare(b.name, 'ar'));
-    const upcoming = colleagues.filter(person => person.upcoming.length).sort((a, b) =>
+    const upcomingFor = key => colleagues.map(person => ({
+      ...person,
+      upcoming: person.upcoming.filter(duty => duty.date.startsWith(key)),
+      isNew: !person.duties.length && !person.upcoming.some(duty => duty.date.slice(0, 7) < key)
+    })).filter(person => person.upcoming.length).sort((a, b) =>
       a.upcoming[0].date.localeCompare(b.upcoming[0].date) || a.name.localeCompare(b.name, 'ar'));
     const shared = colleagues.filter(person => person.duties.length > 0).length;
     const percentage = colleagues.length ? Math.round(1000 * shared / colleagues.length) / 10 : 0;
-    return { colleagues, upcoming, shared, percentage };
+    return { colleagues, upcoming: upcomingFor(month), nextUpcoming: upcomingFor(nextMonth), shared, percentage };
   },
 
   filterMyInfoSharedDuties(input) {
@@ -318,7 +329,9 @@
   },
 
   renderMyInfoSharedDuties(resident, cohort, duties, previousPanel) {
-    const { colleagues, upcoming, shared, percentage } = this.buildMyInfoSharedDuties(resident, cohort, duties);
+    const excludeInternal = previousPanel?.querySelector('#myInfoExcludeInternal')?.checked || false;
+    const { colleagues, upcoming, nextUpcoming, shared, percentage } =
+      this.buildMyInfoSharedDuties(resident, cohort, duties, excludeInternal);
     if (!colleagues.length) return '';
     const row = (person, entries, isNew = false) => `<details class="myinfo-shared-person${isNew ? ' myinfo-new-colleague' : ''}" data-colleague="${escapeHtml(person.name + ' ' + (person.abbr || ''))}">
       <summary><span>${escapeHtml(person.name)}${isNew ? ' <span class="myinfo-new-colleague-label">أول مناوبة مشتركة</span>' : ''}</span><span class="count-badge">${entries.length}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
@@ -327,10 +340,18 @@
         <span>${escapeHtml(duty.category)}</span>
       </li>`).join('')}</ul>` : '<p>لا توجد مناوبات مشتركة.</p>'}
     </details>`;
-    const upcomingRows = upcoming.map(person => row(person, person.upcoming, !person.duties.length)).join('');
     const pastRows = colleagues.map(person => row(person, person.duties)).join('');
     const search = previousPanel?.querySelector('#myInfoColleagueSearch')?.value || '';
-    const [year, month] = this.today.split('-');
+    const month = this.today.slice(0, 7);
+    const upcomingSection = (people, key) => {
+      const [year, number] = key.split('-');
+      return `<section class="myinfo-shared-group">
+        <h4>الزملاء في المناوبات القادمة · ${AM[Number(number) - 1]} ${year}</h4>
+        ${people.length ? `<div class="myinfo-shared-list">${people.map(person => row(person, person.upcoming, person.isNew)).join('')}</div>`
+          : '<p>لا توجد مناوبات مشتركة قادمة لهذا الشهر.</p>'}
+        <p data-colleague-no-match hidden>لا يوجد زملاء مطابقون للبحث.</p>
+      </section>`;
+    };
 
     return `<details class="collapsible-section myinfo-shared"${previousPanel?.open ? ' open' : ''}>
       <summary class="collapsible-btn">
@@ -342,11 +363,11 @@
         <label class="myinfo-colleague-search" for="myInfoColleagueSearch"><i class="fas fa-search" aria-hidden="true"></i>
           <input type="search" id="myInfoColleagueSearch" aria-label="ابحث باسم الزميل أو اختصاره" placeholder="ابحث باسم الزميل أو اختصاره" value="${escapeHtml(search)}">
         </label>
-        <section class="myinfo-shared-group">
-          <h4>الزملاء في المناوبات القادمة · ${AM[Number(month) - 1]} ${year}</h4>
-          ${upcomingRows ? `<div class="myinfo-shared-list">${upcomingRows}</div>` : '<p>لا توجد مناوبات مشتركة قادمة هذا الشهر.</p>'}
-          <p data-colleague-no-match hidden>لا يوجد زملاء مطابقون للبحث.</p>
-        </section>
+        <label class="myinfo-colleague-filter"><input type="checkbox" id="myInfoExcludeInternal"${excludeInternal ? ' checked' : ''}>
+          استبعاد الإسعاف الداخلي النهاري والليلي
+        </label>
+        ${upcomingSection(upcoming, month)}
+        ${upcomingSection(nextUpcoming, followingMonth(month))}
         <section class="myinfo-shared-group">
           <h4>المناوبات المشتركة السابقة</h4>
           <p>ناوبت مع <strong>${shared}</strong> من أصل <strong>${colleagues.length}</strong> زميلاً في الدفعة.</p>
@@ -355,6 +376,20 @@
         </section>
       </div>
     </details>`;
+  },
+
+  wireMyInfoSharedDuties(container, resident, cohort, duties) {
+    const panel = container.querySelector('.myinfo-shared');
+    if (!panel) return;
+    const search = panel.querySelector('#myInfoColleagueSearch');
+    const filter = panel.querySelector('#myInfoExcludeInternal');
+    search.addEventListener('input', () => this.filterMyInfoSharedDuties(search));
+    if (search.value) this.filterMyInfoSharedDuties(search);
+    filter.addEventListener('change', () => {
+      panel.outerHTML = this.renderMyInfoSharedDuties(resident, cohort, duties, panel);
+      this.wireMyInfoSharedDuties(container, resident, cohort, duties);
+      container.querySelector('#myInfoExcludeInternal')?.focus({ preventScroll: true });
+    });
   },
 
   showMe(r, options) {
@@ -571,11 +606,7 @@
 
     rd.innerHTML = h;
     rd.classList.add('show');
-    const colleagueSearch = rd.querySelector('#myInfoColleagueSearch');
-    if (colleagueSearch) {
-      colleagueSearch.addEventListener('input', () => this.filterMyInfoSharedDuties(colleagueSearch));
-      if (colleagueSearch.value) this.filterMyInfoSharedDuties(colleagueSearch);
-    }
+    this.wireMyInfoSharedDuties(rd, r, this.res, allOncalls);
     document.getElementById('searchResultsList').innerHTML = '';
 
     this.updateMyInfoShift(r.name, r.abbr);

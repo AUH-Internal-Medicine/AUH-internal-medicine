@@ -113,13 +113,13 @@
   }
 
   /** @returns {Promise<{state:'ok'}|{state:'error', message}>} */
-  function adminDecideRequest(passcode, id, decision, note) {
-    return client.postAndPoll('adminDecideRequest', { passcode: passcode, id: id, decision: decision, note: note }, HEAVY);
+  function adminDecideRequest(passcode, id, decision, note, allowBalanceException = false) {
+    return client.postAndPoll('adminDecideRequest', { passcode, id, decision, note, allowBalanceException }, HEAVY);
   }
 
   /** @returns {Promise<{state:'ok', scheduleResult}|{state:'error', message}>} */
-  function retryScheduleExecution(passcode, id) {
-    return client.postAndPoll('retryScheduleExecution', { passcode: passcode, id: id }, HEAVY);
+  function retryScheduleExecution(passcode, id, allowBalanceException = false) {
+    return client.postAndPoll('retryScheduleExecution', { passcode, id, allowBalanceException }, HEAVY);
   }
 
   /**

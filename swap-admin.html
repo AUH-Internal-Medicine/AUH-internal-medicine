@@ -223,6 +223,46 @@ h1{font-size:1.2em;margin:0 0 4px}
 .policy-settings h2{font-size:17px;margin:0 0 14px}
 .policy-settings .auto-approve-row{padding-block:12px;border-bottom:1px solid var(--rule)}
 .policy-settings #swapPolicyStatus{margin-top:10px}
+
+/* Request review */
+#page .admin-title{font-size:clamp(21px,3vw,27px);margin:0}
+.admin-filters{padding:14px;border:1px solid var(--rule);border-radius:var(--radius);background:var(--surface);margin-block-end:10px}
+.admin-filters .tabs{margin-block-end:12px}
+.admin-filters .tabs button{min-height:36px}
+.admin-filter-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center}
+.admin-filter-row .month-filter,.admin-filter-row .search-box{margin:0}
+.admin-filter-row #requestMonth{min-height:42px}
+.admin-filter-row .search-box input{background:var(--surface-sunk);text-align:start}
+.toolbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.toolbar button,.toolbar-link{display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;white-space:normal;line-height:1.35;text-align:center;padding:7px 8px;border-radius:8px}
+.toolbar button:hover,.actions .no:hover{border-color:var(--primary);background:var(--primary-soft)}
+.req{border-inline-start:3px solid var(--rule);padding-block:14px}
+.req.is-pending{border-inline-start-color:var(--primary)}
+.req .req-badges{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.req .badge.exception{background:var(--signal-soft);color:var(--signal);border:1px solid var(--signal)}
+.req .notes{overflow-wrap:anywhere;white-space:pre-wrap}
+.req .actions{display:grid;grid-template-columns:minmax(0,1fr) auto auto;border-block-start:1px solid var(--rule);padding-block-start:10px}
+.actions input{width:100%;min-width:0;text-align:start}
+.actions button,.actions input{height:40px;border-radius:8px}
+.actions .no{border:1px solid var(--signal);background:var(--surface);color:var(--signal)}
+.actions button:disabled{opacity:.6;cursor:wait}
+.gender-box .g-row{flex-wrap:wrap;row-gap:4px}
+#page :is(button,a,input,select):focus-visible,.balance-exception :is(button):focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.balance-exception{width:min(440px,calc(100% - 28px));padding:0;border:1px solid var(--rule);border-radius:var(--radius);color:var(--ink);background:var(--surface);box-shadow:var(--shadow)}
+.balance-exception::backdrop{background:rgba(18,26,22,.52)}
+.balance-exception header{display:flex;align-items:center;gap:9px;padding:14px 17px;background:var(--signal-soft);color:var(--signal);border-block-end:1px solid var(--rule)}
+.balance-exception h2{font-size:16px;margin:0}
+.balance-exception p{margin:0;padding:16px 17px;line-height:1.75}
+.balance-exception form{display:flex;gap:8px;justify-content:flex-end;padding:0 17px 16px}
+.balance-exception button{padding:8px 13px;border:1px solid var(--rule);border-radius:8px;color:var(--ink);background:var(--surface-sunk);font:inherit;cursor:pointer}
+.balance-exception button[value=approve]{color:#fff;background:var(--primary);border-color:var(--primary)}
+@media(max-width:640px){
+  .toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .admin-filter-row{grid-template-columns:1fr}
+  .admin-filter-row select{flex:1;min-width:0}
+  .req .actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .actions input{grid-column:1/-1}
+}
 </style>
 <meta name="app-build" content="__BUILD_ID__">
 <meta name="app-published-at" content="__PUBLISHED_AT__">
@@ -235,7 +275,7 @@ h1{font-size:1.2em;margin:0 0 4px}
   <div class="card">
     <i class="fas fa-lock lock"></i>
     <h2>لوحة طلبات التبديل</h2>
-    <p class="sub">أوّل دخولٍ يُنشئ كلمةَ السرّ (٤ أحرفٍ على الأقل)، وما بعده دخولٌ بها. تُفحَص على الخادم نفسِه — لا سترٌ محليّ هنا.</p>
+    <p class="sub">أدخل كلمة سرّ الإدارة. في أول دخول اختر كلمةً من أربعة أحرف على الأقل.</p>
     <form id="gateForm" autocomplete="off">
       <input id="gateInput" type="password" inputmode="text" autocomplete="new-password" autocapitalize="off" spellcheck="false" aria-label="كلمة سرّ إدارة التبديلات">
       <button type="button" id="showGateCode" class="btn" aria-pressed="false">إظهار كلمة السرّ</button>
@@ -246,8 +286,9 @@ h1{font-size:1.2em;margin:0 0 4px}
 </div>
 
 <div id="page" hidden class="wrap">
-  <h1>لوحة طلبات التبديل</h1>
-  <div class="sub">هنا تراجع طلبات الشيل والتبديل. طلبات الشفت تُسجَّل فوراً من حساب صاحب المناوبة وتظهر هنا في السجلّ.</div>
+  <h1 class="admin-title">لوحة طلبات التبديل</h1>
+  <p class="sub">مراجعة طلبات الشيل والتبديل وسجلّ الشفت.</p>
+  <section class="admin-filters" aria-label="تصفية الطلبات">
   <div class="tabs" id="tabs">
     <button type="button" data-f="pending" class="on">بانتظار القرار <span class="tab-count" id="cnt-pending"></span></button>
     <button type="button" data-f="all">الكل <span class="tab-count" id="cnt-all"></span></button>
@@ -258,14 +299,15 @@ h1{font-size:1.2em;margin:0 0 4px}
     <button type="button" data-f="rejected">مرفوضة <span class="tab-count" id="cnt-rejected"></span></button>
     <button type="button" data-f="failed">بحاجة لإعادة محاولة <span class="tab-count" id="cnt-failed"></span></button>
   </div>
-  <div class="month-filter">
+  <div class="admin-filter-row"><div class="month-filter">
     <label for="requestMonth">شهر المناوبة</label>
     <select id="requestMonth"></select>
   </div>
   <div class="search-box">
     <i class="fas fa-magnifying-glass"></i>
-    <input type="text" id="reqSearchInput" placeholder="ابحث باسم أحد الطبيبين أو اختصاره">
-  </div>
+    <input type="search" id="reqSearchInput" aria-label="ابحث باسم أحد الطبيبين أو اختصاره" placeholder="ابحث باسم أحد الطبيبين أو اختصاره">
+  </div></div>
+  </section>
   <div class="toolbar">
     <button type="button" id="sortBtn"><i class="fas fa-arrow-down-wide-short"></i> الأحدث أولاً</button>
     <button type="button" id="refreshBtn"><i class="fas fa-rotate"></i> تحديث</button>
@@ -385,6 +427,15 @@ h1{font-size:1.2em;margin:0 0 4px}
     <div class="cal" id="docCalGrid"></div>
   </div>
 </div>
+
+<dialog class="balance-exception" id="balanceExceptionDialog" aria-labelledby="balanceExceptionTitle" aria-describedby="balanceExceptionMessage">
+  <header><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><h2 id="balanceExceptionTitle">اعتماد استثناء للديال</h2></header>
+  <p id="balanceExceptionMessage"></p>
+  <form method="dialog">
+    <button value="cancel" autofocus>إلغاء</button>
+    <button value="approve">اعتماد الاستثناء</button>
+  </form>
+</dialog>
 
 <script src="js/core/namespace.js?v=__BUILD_ID__" defer></script>
 <script src="js/core/storage.js?v=__BUILD_ID__" defer></script>
@@ -667,7 +718,7 @@ h1{font-size:1.2em;margin:0 0 4px}
       const label = r.kind === 'شفت' && r.status === 'approved' ? 'تم التسجيل فوراً' : STATUS_LABEL[r.status] || r.status;
       const cls = STATUS_CLASS[r.status] || 'status';
       const canDecide = canDecideRequest(r);
-      return `<div class="req${selectedIds.has(r.id) ? ' selected' : ''}" data-id="${escapeHtml(r.id)}">
+      return `<div class="req${canDecide ? ' is-pending' : ''}${selectedIds.has(r.id) ? ' selected' : ''}" data-id="${escapeHtml(r.id)}">
         ${canDecide ? `<input type="checkbox" class="req-select" data-id="${escapeHtml(r.id)}" ${selectedIds.has(r.id) ? 'checked' : ''} title="تحديدٌ للقرار الجماعي">` : ''}
         <div class="top">
           <div><div class="who">${kindBadge(r.kind)} ${nameLink(r.fromName, r.fromAbbr)} ← ${nameLink(r.toName, r.toAbbr)}</div>
@@ -676,7 +727,7 @@ h1{font-size:1.2em;margin:0 0 4px}
             <span class="shift-chip date"><i class="fas fa-calendar-day"></i> ${fmtDayDate(r.shiftDate)}</span>
             ${r.kind === 'تبديل' && r.backDate ? `<span class="shift-chip back"><i class="fas fa-right-left"></i> مقابل: ${escapeHtml(r.backType)} — ${fmtDayDate(r.backDate)}</span>` : ''}
           </div></div>
-          <div>${r.urgent ? '<span class="badge urgent"><i class="fas fa-triangle-exclamation"></i> عاجل</span> ' : ''}${r.adminNote && r.adminNote.indexOf('قُبِل تلقائياً') === 0 ? '<span class="badge auto" title="قُبِل تلقائياً — ضمن قواعد توازن الذكور والإناث"><i class="fas fa-robot"></i> تلقائي</span> ' : ''}<span class="badge ${cls}">${escapeHtml(label)}</span></div>
+          <div class="req-badges">${r.urgent ? '<span class="badge urgent"><i class="fas fa-triangle-exclamation"></i> عاجل</span> ' : ''}${r.adminNote?.startsWith('اعتمدت الإدارة استثناءً') ? '<span class="badge exception">استثناء معتمد</span> ' : ''}${/^(قُبِل تلقائياً|اعتماد تلقائي)/.test(r.adminNote || '') ? '<span class="badge auto" title="قُبِل تلقائياً — ضمن قواعد توازن الذكور والإناث"><i class="fas fa-robot"></i> تلقائي</span> ' : ''}<span class="badge ${cls}">${escapeHtml(label)}</span></div>
         </div>
         <div class="meta">${submittedAt(r.createdAt)}</div>
         ${r.kind === 'شفت' && r.splitFirst ? `<div class="split-periods">${AUH.domain.shiftSplits.requestPeriods(r).map(p =>
@@ -691,7 +742,7 @@ h1{font-size:1.2em;margin:0 0 4px}
           ${r.kind !== 'شفت' ? genderBoxHtml(genderPreview(r.shiftDate, r.shiftType, r.fromAbbr, r.toAbbr)) : ''}
           ${r.kind === 'تبديل' && r.backDate ? genderBoxHtml(genderPreview(r.backDate, r.backType, r.toAbbr, r.fromAbbr)) : ''}` : ''}
         ${canDecide ? `<div class="actions">
-            <input type="text" placeholder="ملاحظة (اختياري)" class="note-input">
+            <input type="text" placeholder="ملاحظة (اختياري)" aria-label="ملاحظة على القرار" class="note-input">
             <button type="button" class="ok" data-decision="approve">قبول</button>
             <button type="button" class="no" data-decision="reject">رفض</button>
           </div>` : ''}
@@ -706,10 +757,13 @@ h1{font-size:1.2em;margin:0 0 4px}
           card.querySelectorAll('.actions button').forEach(b => { b.disabled = true; });
           btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جارٍ التنفيذ...';
           const note = card.querySelector('.note-input').value.trim();
-          AUH.data.swapRequests.adminDecideRequest(passcode, id, btn.dataset.decision, note)
-            .then(res => { if (!res || res.state !== 'ok') alert((res && res.message) || 'تعذّر تنفيذ القرار.'); load(); })
-            .catch(err => { alert(err.message || 'تعذّر تنفيذ القرار.'); load(); })
-            .finally(() => { btn.textContent = originalLabel; });
+          executeAdminDecision(allowException => AUH.data.swapRequests.adminDecideRequest(
+            passcode, id, btn.dataset.decision, note, allowException
+          )).then(success => { if (success) load(); })
+            .finally(() => {
+              btn.textContent = originalLabel;
+              card.querySelectorAll('.actions button').forEach(b => { b.disabled = false; });
+            });
         });
       });
     });
@@ -720,11 +774,13 @@ h1{font-size:1.2em;margin:0 0 4px}
 
     host.querySelectorAll('.retry-btn').forEach(btn => {
       btn.addEventListener('click', () => {
+        const originalLabel = btn.innerHTML;
         btn.disabled = true;
         btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جارٍ إعادة المحاولة...';
-        AUH.data.swapRequests.retryScheduleExecution(passcode, btn.dataset.id)
-          .then(res => { if (!res || res.state !== 'ok') alert((res && res.message) || 'تعذّرت إعادة المحاولة.'); load(); })
-          .catch(err => { alert(err.message || 'تعذّرت إعادة المحاولة.'); load(); });
+        executeAdminDecision(allowException => AUH.data.swapRequests.retryScheduleExecution(
+          passcode, btn.dataset.id, allowException
+        )).then(success => { if (success) load(); })
+          .finally(() => { btn.innerHTML = originalLabel; btn.disabled = false; });
       });
     });
 
@@ -747,6 +803,36 @@ h1{font-size:1.2em;margin:0 0 4px}
    * يُمرَّر من `render()` فقط لتحديث «تحديد الكل»؛ النداءات الأخرى تُبقيه.
    */
   let lastVisibleDecidableIds = [];
+  function confirmBalanceException(message) {
+    const dialog = el('balanceExceptionDialog');
+    if (typeof dialog.showModal !== 'function') return Promise.resolve(confirm(message));
+    if (dialog.open) return Promise.resolve(false);
+    el('balanceExceptionMessage').textContent = message;
+    dialog.returnValue = '';
+    return new Promise(resolve => {
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'approve'), { once: true });
+      dialog.showModal();
+    });
+  }
+
+  async function executeAdminDecision(submit) {
+    try {
+      let response = await submit(false);
+      if (response?.code === 'balance_override_required') {
+        if (!await confirmBalanceException(response.message)) return false;
+        response = await submit(true);
+      }
+      if (response?.state !== 'ok') {
+        alert(response?.message || 'تعذّر تنفيذ القرار.');
+        return false;
+      }
+      return true;
+    } catch (error) {
+      alert(error.message || 'تعذّر تنفيذ القرار.');
+      return false;
+    }
+  }
+
   function updateBulkBar(visibleDecidableIds) {
     if (visibleDecidableIds) lastVisibleDecidableIds = visibleDecidableIds;
     const bar = el('bulkBar');

@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const release = { number: '193', modifiedAt: '2026-12-31T22:05+03:00' };
+  const release = { number: '194', modifiedAt: '2026-12-31T23:39+03:00' };
   const published = document.querySelector('meta[name="app-published-at"]')?.content;
   const timestamp = Date.parse(published);
   const badge = document.createElement('div');

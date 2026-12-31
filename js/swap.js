@@ -381,7 +381,7 @@
 
   /** شيل — can `to` simply take my duty? */
   function coverFeasible(myDuty, to) {
-    return dialysisBalanceAllowed(myDuty, S.from, to) && swapRules.coverFeasible(myDuty, dutiesOf(to), to, S.exceptional);
+    return swapRules.coverFeasible(myDuty, dutiesOf(to), to, S.exceptional);
   }
 
   /**
@@ -395,8 +395,7 @@
   /** Every duty of `to` that can be traded for mine. */
   function feasibleSwaps(from, shift, to) {
     return swapRules.feasibleSwaps(from, dutiesOf(from), shift, to, dutiesOf(to), today, S.exceptional)
-      .filter(duty => swapRules.exchangeAllowed(shift.cat, duty.cat, policies.emergencyOnly) &&
-        dialysisBalanceAllowed(shift, from, to) && dialysisBalanceAllowed(duty, to, from));
+      .filter(duty => swapRules.exchangeAllowed(shift.cat, duty.cat, policies.emergencyOnly));
   }
 
   /** The duty list someone ends up with — what "بعد التبديل" draws. */
@@ -701,16 +700,17 @@
       host.innerHTML = '<div class="verdict no">اختر مناوبة إسعاف أخرى إذا كانت مناوبتك من فئة الإسعاف.</div>';
       return;
     }
-    if (!dialysisBalanceAllowed(S.shift, S.from, S.to) ||
-        (S.back && !dialysisBalanceAllowed(S.back, S.to, S.from))) {
-      host.innerHTML = '<div class="verdict no">يجب أن تضمّ مناوبة الديال طبيباً واحداً وطبيبة واحدة بعد التبديل.</div>';
-      return;
-    }
     if (!v.ok || (back && !back.ok)) {
       const why = !v.ok ? v.blocks : back.blocks;
       const who = !v.ok ? escapeHtml(S.to.name) : 'أنت';
       host.innerHTML = `<div class="verdict no"><h3><i class="fas fa-ban"></i> لا يمكن هذا التبديل</h3>` +
         `<div>${head}</div><ul>${why.map(b => `<li>${who}: ${b}</li>`).join('')}</ul></div>`;
+      return;
+    }
+
+    if (!dialysisBalanceAllowed(S.shift, S.from, S.to) ||
+        (S.back && !dialysisBalanceAllowed(S.back, S.to, S.from))) {
+      host.innerHTML = '<div class="verdict warn">يغيّر هذا الطلب توازن الديال ويحتاج موافقة استثنائية من الإدارة.</div>';
       return;
     }
 
@@ -947,9 +947,6 @@
         // and "this can never work"
         // judge with the exchange applied, exactly as feasibleSwaps does
         const theirDuty = mine[0];
-        if (!dialysisBalanceAllowed(shift, from, to) || !mine.some(duty => dialysisBalanceAllowed(duty, to, from))) {
-          return { cls: 'blocked', badge: 'قيد الديال' };
-        }
         if (!mine.some(duty => swapRules.exchangeAllowed(shift.cat, duty.cat, policies.emergencyOnly))) {
           return { cls: 'blocked', badge: 'قيد تبديل الإسعافات' };
         }
@@ -1290,10 +1287,8 @@
       const give = mutual && S.back ? S.back : null;
       ok = afterExchange(dutiesOf(S.to), give, S.shift, S.exceptional).ok
         && !genderBlocked(S.shift.cat, S.to);
-      ok = ok && dialysisBalanceAllowed(S.shift, S.from, S.to);
       if (ok && mutual) {
         ok = !!S.back
-          && dialysisBalanceAllowed(S.back, S.to, S.from)
           && !sameDuty(S.shift, S.back)
           && swapRules.exchangeAllowed(S.shift.cat, S.back.cat, policies.emergencyOnly)
           && !genderBlocked(S.back.cat, S.from)
