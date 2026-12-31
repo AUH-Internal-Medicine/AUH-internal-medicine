@@ -322,10 +322,10 @@
         const cn = this.oncHeaders[col] || 'أخرى';
         const colleagues = this.getColleaguesForDateCategory(onc.date, cn, r.abbr);
         let team = 0;
-        if (this.teamedCategory(cn, isFirstYear) && /نهاري|ليلي/.test(normAr(cn))) {
+        if (this.teamedCategory(cn, isFirstYear) && /نهاري|صباحي|ليلي/.test(normAr(cn))) {
           const assigned = this.buildOncallCategoriesForDate(onc.date, [onc], this.oncHeaders, 1)[cn] || [];
           if (assigned.length) {
-            const teams = this.splitIntoTeams(assigned);
+            const teams = this.splitIntoTeams(assigned, cn);
             team = teams.findIndex(members => members.some(person =>
               exactNameMatch(person.abbr, r.abbr) || exactNameMatch(person.name, r.name))) + 1;
           }

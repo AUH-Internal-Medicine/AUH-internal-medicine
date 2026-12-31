@@ -542,9 +542,7 @@
   },
 
   /**
-   * الإسعاف الداخلي يُقسَّم إلى فرق من ثلاثة: أول ثلاثة أسماء في خانة ذلك اليوم
-   * فريق، والثلاثة التالون فريق، وهكذا — بترتيب ظهورهم في الجدول الرسمي.
-   * تنطبق على السنة الأولى فقط، وعلى الإسعاف الداخلي (ليلي أو نهاري) دون غيره.
+   * تُعرض فرق الإسعاف الداخلي للسنة الأولى بترتيب الأسماء في الجدول الرسمي.
    */
   teamedCategory(categoryName, isYear1) {
     if (!isYear1) return false;
@@ -552,10 +550,17 @@
     return n.includes(normAr('اسعاف داخلي'));
   },
 
-  /** Groups the first ten roster positions as 3, 3, 2 and 2. */
-  splitIntoTeams(names) {
-    const teams = [names.slice(0, 3), names.slice(3, 6), names.slice(6, 8), names.slice(8, 10)];
-    for (let i = 10; i < names.length; i += 3) teams.push(names.slice(i, i + 3));
+  /** Day teams have 3, 3, 3 and 2 places. Night teams have 3, 3, 2 and 2. */
+  splitIntoTeams(names, categoryName) {
+    const thirdEnd = /نهاري|صباحي/.test(normAr(categoryName)) ? 9 : 8;
+    const fourthEnd = thirdEnd + 2;
+    const teams = [
+      names.slice(0, 3),
+      names.slice(3, 6),
+      names.slice(6, thirdEnd),
+      names.slice(thirdEnd, fourthEnd)
+    ];
+    for (let i = fourthEnd; i < names.length; i += 3) teams.push(names.slice(i, i + 3));
     return teams.filter(team => team.length);
   },
 
@@ -604,7 +609,7 @@
         h += '</div><p class="oncall-halves-note"><i class="fas fa-circle-info"></i> ' +
           'المناوبة كاملة من ٦/١٠، والتقسيم نهاري/ليلي معروضٌ هذا الشهر كما هو في الجدول.</p>';
       } else if (teamed) {
-        const teams = this.splitIntoTeams(names);
+        const teams = this.splitIntoTeams(names, cn);
         h += '<div class="oncall-teams">';
         teams.forEach((team, i) => {
           h += `<div class="oncall-team"><span class="team-label">فريق ${i + 1}</span>` +
